@@ -2,6 +2,11 @@
 
 Status: ready-for-agent
 
+Issue principal: https://github.com/DevDouglasFigueiredo/cobranca-futebol/issues/1
+
+Registro local da spec publicada. Atualizações e discussão devem ocorrer na
+issue principal; esta cópia preserva o conteúdo da migração.
+
 ## Problem Statement
 
 O responsável por um grupo de futebol precisa cobrar mensalidades, conferir recebimentos no extrato e manter os participantes informados sobre quem pagou. Hoje essas atividades dependem de acompanhamento manual, com risco de cobrança indevida, esquecimento e listas desatualizadas.

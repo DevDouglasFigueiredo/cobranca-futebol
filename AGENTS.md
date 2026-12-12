@@ -7,7 +7,8 @@
 
 ### Issue tracker
 
-Para ler ou publicar specs e tarefas, use Markdown local em `.scratch/`.
+Para ler ou publicar specs e tarefas, use GitHub Issues em
+`DevDouglasFigueiredo/cobranca-futebol`.
 Consulte `docs/agents/issue-tracker.md`.
 
 ### Triage labels
