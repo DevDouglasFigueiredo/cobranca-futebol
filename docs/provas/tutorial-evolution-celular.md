@@ -1,6 +1,6 @@
 # Como conectar o celular de teste à Evolution
 
-A instância desta prova é `cobranca-prova-2`. **Se o estado for `open`, o celular já está conectado.** Pule o pareamento e vá direto ao teste de mensagens.
+A instância desta prova é `cobranca-prova-2`. **Se o estado for `open`, o celular já está conectado.** Para testar mensagens, vá ao passo 4. Para desparear e parear novamente, prepare o atalho do passo 2 e siga o passo 6.
 
 Este roteiro usa o ambiente da [prova de conexão](evolution-prova.md). Para uma instalação nova, siga primeiro a preparação desse ambiente. A API atende somente no próprio servidor. Os comandos abaixo usam o Node e a chave já disponíveis no container.
 
@@ -30,9 +30,9 @@ instancia=cobranca-prova-2
 evo_prova() {
   docker compose exec -T evolution node - "$instancia" "$@" <<'NODE'
 const [nome, acao, destino] = process.argv.slice(2)
-async function api(rota, dados) {
+async function api(rota, dados, metodo = dados ? 'POST' : 'GET') {
   const resposta = await fetch('http://127.0.0.1:8080/' + rota, {
-    method: dados ? 'POST' : 'GET',
+    method: metodo,
     headers: { apikey: process.env.AUTHENTICATION_API_KEY, 'Content-Type': 'application/json' },
     body: dados && JSON.stringify(dados)
   })
@@ -51,7 +51,15 @@ async function executar() {
   if (!atual) throw Error('Instância ausente. Confira o nome antes de criar.')
   const estado = (await api('instance/connectionState/' + nome)).instance.state
   if (acao === 'estado') return console.log(nome, estado)
-  if (acao === 'qr') {
+  if (acao === 'desparear') {
+    if (estado === 'close') return console.log('Instância já desconectada.')
+    if (estado !== 'open') throw Error('Aguarde a conexão estabilizar e consulte o estado.')
+    const resultado = await api('instance/logout/' + encodeURIComponent(nome), undefined, 'DELETE')
+    if (resultado.status !== 'SUCCESS' || resultado.error !== false)
+      throw Error('Logout não confirmado. Consulte o estado.')
+    return console.log('Logout solicitado. Confira com evo_prova estado.')
+  }
+  if (acao === 'qr' || acao === 'parear') {
     if (estado === 'open') return console.log('Já conectado.')
     const { code } = await api('instance/connect/' + nome)
     if (!code) throw Error('QR indisponível. Consulte o estado e tente de novo.')
@@ -138,4 +146,38 @@ docker compose ps
 
 Quando a Evolution estiver saudável, execute `evo_prova estado`. O esperado é voltar a `open` sem ler outro QR. Se aparecer HTTP 401, confira a configuração da chave no servidor sem publicá-la. Evite `docker compose down -v`, que remove os volumes da prova.
 
-Para sair do SSH, execute `exit`. A conexão da Evolution continua no servidor.
+## 6. Desparear e parear novamente o mesmo número
+
+Se já tinha carregado uma versão anterior do atalho, cole novamente o bloco do passo 2. Confira se aparece `cobranca-prova-2 open`.
+
+```bash
+evo_prova estado
+```
+
+**Desparear encerra o vínculo dessa instância com o WhatsApp.** Os envios e recebimentos por ela param até um novo pareamento. O comando usa a [rota de logout](https://doc.evolution-api.com/v2/api-reference/instance-controller/logout-instance) e mantém a instância para reutilização.
+
+```bash
+evo_prova desparear
+```
+
+Aguarde alguns segundos e confira o resultado.
+
+```bash
+evo_prova estado
+```
+
+Espere o estado `close` e confira em **WhatsApp → Aparelhos conectados** se o vínculo foi encerrado. Se a intenção era apenas desparear, pare aqui.
+
+**Para parear novamente**, abra **Aparelhos conectados → Conectar um aparelho** no mesmo celular. Com a câmera pronta, gere o QR no terminal.
+
+```bash
+evo_prova parear
+```
+
+Esse comando equivale a `evo_prova qr`. Se o QR expirar, repita o comando. Após a leitura, confirme que a instância voltou a `open`.
+
+```bash
+evo_prova estado
+```
+
+Para sair do SSH, execute `exit`. Sair do terminal mantém o estado atual do vínculo.
