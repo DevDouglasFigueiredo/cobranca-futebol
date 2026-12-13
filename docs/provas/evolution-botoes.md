@@ -53,13 +53,15 @@ Conferimos também o receptor com chamadas sintéticas. Ele retornou 401 sem seg
 
 Depois de verificar a confirmação, enviamos manualmente uma lista identificada como simulação ao grupo autorizado. O ID do grupo correspondeu ao da prova anterior. A lista usou dois jogadores fictícios, 1/2 confirmações, R$ 100,00 recebidos e R$ 100,00 em aberto. Não houve registro de pagamento real. O retorno da API estava `PENDING`, e o usuário confirmou a exibição correta da lista no grupo. Encerramos o receptor temporário e desativamos o webhook. A sessão RC2 permaneceu aberta.
 
-### Resultado parcial do #4
+### Resultado do #4 com escopo revisto
 
 - Botões exibidos e três ações retornadas na RC2.
 - Instância, ator e IDs de ações observados no webhook.
 - Autenticação do transporte conferida.
-- Separação real entre jogador e responsável e cobertura dos aparelhos dos participantes ainda pendentes.
+- Por aprovação do usuário, a separação real entre jogador e responsável e a cobertura dos aparelhos dos participantes passam para o [#19](https://github.com/DevDouglasFigueiredo/cobranca-futebol/issues/19), obrigatório antes da produção. O #4 libera o desenvolvimento com a prova de transporte concluída.
 - A RC2 continua candidata de teste. Esta prova não decide sua adoção em produção nem altera a spec para comandos de texto.
+
+O ensaio integrado #15 precede o #19. A produção #16 depende de ambos. Os testes automatizados de autorização permanecem nos tickets #9 e #10. A referência anterior neste relatório a manter as dependentes bloqueadas descreve o resultado antes desta decisão.
 
 ## Como avaliar a prova
 
