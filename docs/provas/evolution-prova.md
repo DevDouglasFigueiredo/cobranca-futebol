@@ -1,5 +1,7 @@
 # Prova de conexão da Evolution
 
+Veja o [tutorial para parear o celular e testar mensagens](tutorial-evolution-celular.md).
+
 No [ticket #3](https://github.com/DevDouglasFigueiredo/cobranca-futebol/issues/3), validamos a comunicação privada e em grupo e a reconexão no [servidor inventariado](evolution-inventario-servidor.md). A prova começou com MySQL e passou para [PostgreSQL](../adr/0008-postgresql-evolution.md).
 
 ## Ambiente isolado
