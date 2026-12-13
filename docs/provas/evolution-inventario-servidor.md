@@ -6,7 +6,7 @@ Entrega do [ticket #2](https://github.com/DevDouglasFigueiredo/cobranca-futebol/
 
 **Apto para iniciar a preparação da prova em rede interna.** Há recursos disponíveis, Docker e Compose acessíveis e nenhuma ocupação observada das portas previstas. Essa conclusão é uma avaliação do inventário, sem instalação ou execução da Evolution. Não comprova estabilidade sob carga, acesso ao WhatsApp ou funcionamento dos botões.
 
-A versão candidata é Evolution API 2.3.8, imagem `evoapicloud/evolution-api:v2.3.8`. A versão definitiva depende da prova. A escolha do banco interno da Evolution permanece pendente e deve ser resolvida com o usuário antes de preparar sua instalação. Isso não altera o MySQL/InnoDB já aprovado para a aplicação.
+A versão candidata é Evolution API 2.3.8, imagem `evoapicloud/evolution-api:v2.3.8`. A versão definitiva depende da prova. Após o inventário, o usuário aprovou MySQL também para a Evolution, com banco e credenciais separados dos dados da aplicação, conforme o [ADR 0007](../adr/0007-mysql-para-evolution.md). A compatibilidade da candidata com esse provedor ainda será comprovada na prova.
 
 ## Ambiente observado
 
@@ -54,7 +54,7 @@ Fontes consultadas em 12/12/2026. Os arquivos da tag Git `2.3.8` foram resolvido
 - O [manifesto de implantação](https://github.com/evolution-foundation/evolution-api/blob/853910200ee1a6a39c5a786c7346057d75ac490d/Docker/swarm/evolution_api_v2.yaml) referencia `evoapicloud/evolution-api:v2.3.8`. Isso identifica a imagem candidata, sem adotar Swarm ou Traefik.
 - Os [metadados do Docker Hub](https://hub.docker.com/v2/repositories/evoapicloud/evolution-api/tags/v2.3.8) confirmam variantes linux/amd64 e linux/arm64. Digest do índice observado `sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3`. Digest amd64 `sha256:1ad187a09dd14c8d6ee78fa79f0ed769f9941c2b560b4263747c8e1bd8204c43`, tamanho informado de 397.944.036 bytes. Esse tamanho não representa o espaço total descompactado ou dos dados.
 - O [Dockerfile](https://github.com/evolution-foundation/evolution-api/blob/853910200ee1a6a39c5a786c7346057d75ac490d/Dockerfile) utiliza Node 24 Alpine, inclui dependências de execução e expõe 8080. Não há necessidade de instalar Node no host para usar a imagem. A compatibilidade completa dos binários ainda será observada na inicialização da prova.
-- O [Compose de referência](https://github.com/evolution-foundation/evolution-api/blob/853910200ee1a6a39c5a786c7346057d75ac490d/docker-compose.yaml) inclui API, manager separado, Redis e PostgreSQL 15, com volumes para instâncias, Redis e banco. O [exemplo de configuração](https://github.com/evolution-foundation/evolution-api/blob/853910200ee1a6a39c5a786c7346057d75ac490d/.env.example) também lista MySQL como provedor. A escolha e compatibilidade do provedor serão validadas na preparação da prova.
+- O [Compose de referência](https://github.com/evolution-foundation/evolution-api/blob/853910200ee1a6a39c5a786c7346057d75ac490d/docker-compose.yaml) inclui API, manager separado, Redis e PostgreSQL 15, com volumes para instâncias, Redis e banco. O [exemplo de configuração](https://github.com/evolution-foundation/evolution-api/blob/853910200ee1a6a39c5a786c7346057d75ac490d/.env.example) também lista MySQL como provedor. MySQL foi aprovado pelo usuário, e sua compatibilidade será validada na preparação da prova.
 
 Não foi encontrado dimensionamento mínimo de CPU, memória ou disco nos arquivos consultados. A avaliação de capacidade decorre da folga observada para uma prova com uma instância e destinos de teste, sem atribuir mínimos ao fornecedor. Monitorar memória, CPU e disco durante a prova antes de concluir sobre operação contínua.
 
@@ -95,7 +95,7 @@ A consulta ao Docker Hub e a leitura dos arquivos públicos ocorreram na estaç�
 - [x] Arquitetura, CPU, memória, disco, Docker, Compose e serviços existentes registrados.
 - [x] Portas, requisitos da candidata e impedimentos analisados, preservando serviços e configurações.
 
-Não há impedimento de capacidade identificado para iniciar a preparação. Antes de instalar, resolver o provedor de banco interno com o usuário e adaptar o Compose conforme os requisitos acima. Firewall, conectividade de saída do servidor, inicialização da imagem, comportamento dos botões e recuperação de conexão ainda não foram testados. A prova deve usar somente número e grupo de teste autorizados.
+Não há impedimento de capacidade identificado para iniciar a preparação. Antes de instalar, adaptar o Compose para o MySQL aprovado e os requisitos acima. Firewall, conectividade de saída do servidor, inicialização da imagem, comportamento dos botões e recuperação de conexão ainda não foram testados. A prova deve usar somente número e grupo de teste autorizados.
 
 O ticket declara ausência de bloqueadores. A integração GitHub disponível não expõe consulta de bloqueios nativos e a CLI `gh` não está instalada na estação, portanto os bloqueios nativos não foram verificados independentemente.
 
