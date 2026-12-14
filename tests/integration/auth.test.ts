@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { request } from 'node:https';
 import { promisify } from 'node:util';
+import argon2 from 'argon2';
 import type { Session } from 'fastify';
 import { sql } from 'drizzle-orm';
 import { buildApp } from '../../backend/app.js';
@@ -11,7 +12,6 @@ import { migrateDatabase } from '../../backend/db/migrations.js';
 import { accounts, sessions } from '../../backend/db/schema.js';
 import { AccountService } from '../../backend/auth/accounts.js';
 import { MysqlSessionStore, SESSION_DURATION_MS } from '../../backend/auth/session-store.js';
-import { hashPassword } from '../../backend/auth/password.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL ?? 'mysql://cobranca_test:test-only@127.0.0.1:33079/cobranca_test';
 const parsed = new URL(databaseUrl);
@@ -68,7 +68,7 @@ function cookie(response: { headers: { 'set-cookie'?: string | string[] } }) {
   return value.split(';')[0]!;
 }
 const email = 'responsavel@example.test';
-const password = 'senha fictícia segura para testes';
+const password = 'Teste-Seguro1';
 async function login(app: App, submittedPassword = password, submittedEmail = email) {
   const page = await inject(app, { method: 'GET', url: '/login' });
   const anonymousCookie = cookie(page);
@@ -102,6 +102,33 @@ test('migração idempotente cria tabelas InnoDB e banco impede segunda conta', 
   );
   assert.equal(rows.length, 2);
   assert.ok(rows.every((row) => row.ENGINE === 'InnoDB'));
+});
+test('provisionamento e recuperação exigem política nova sem alterar conta em erro', async () => {
+  const invalidPasswords = ['A1234', `A1${'a'.repeat(17)}`, 'abcdef1', 'Abcdef'];
+  for (const invalid of invalidPasswords) {
+    await assert.rejects(service.provision(email, invalid), /6 a 18 caracteres/);
+  }
+  assert.equal(await service.current(), undefined);
+  await service.provision(email, 'Abcde1');
+  const original = await service.current();
+  for (const invalid of invalidPasswords) {
+    await assert.rejects(service.recover(email, invalid), /6 a 18 caracteres/);
+  }
+  assert.deepEqual(await service.current(), original);
+  const app = await application();
+  assert.equal((await login(app, 'Abcde1')).response.statusCode, 303);
+  const maximum = `A1${'a'.repeat(16)}`;
+  await service.recover(email, maximum);
+  assert.equal((await login(app, maximum)).response.statusCode, 303);
+});
+test('login preserva acesso de conta criada antes da alteração da política', async () => {
+  const previousPassword = 'Uma-Senha-Legada-2026!';
+  const passwordHash = await argon2.hash(previousPassword, {
+    type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1,
+  });
+  await db.insert(accounts).values({ id: 1, email, passwordHash });
+  const app = await application();
+  assert.equal((await login(app, previousPassword)).response.statusCode, 303);
 });
 test('sem sessão não acessa painel; credenciais incorretas têm erro genérico', async () => {
   await service.provision(email, password);
@@ -161,7 +188,7 @@ test('recuperação invalida todas as sessões e senha anterior; erro não alter
   const app = await application();
   const first = cookie((await login(app)).response);
   const second = cookie((await login(app)).response);
-  const replacement = 'outra senha fictícia segura';
+  const replacement = 'Nova-Senha2';
   await assert.rejects(service.recover('outro@example.test', replacement), /não encontrada/);
   await service.recover(email, replacement);
   for (const value of [first, second]) {

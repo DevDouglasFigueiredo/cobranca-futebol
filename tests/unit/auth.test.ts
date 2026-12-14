@@ -10,14 +10,16 @@ test('normaliza e-mail e rejeita entrada inválida', () => {
     assert.throws(() => normalizeEmail(value));
   }
 });
-test('senha respeita limites sem cortar espaços ou exigir composição', () => {
-  assert.throws(() => validateNewPassword('a'.repeat(14)));
-  assert.throws(() => validateNewPassword('a'.repeat(129)));
-  validateNewPassword('a'.repeat(15));
-  validateNewPassword('😀'.repeat(128));
+test('senha exige 6 a 18 caracteres, uma maiúscula e um número', () => {
+  for (const password of ['A1234', `A1${'a'.repeat(17)}`, 'abcdef', 'abcdef1', 'Abcdef', '123456']) {
+    assert.throws(() => validateNewPassword(password), /6 a 18 caracteres.*maiúscula.*número/);
+  }
+  for (const password of ['A12345', `A1${'a'.repeat(16)}`, 'Ábcde1', `A1${'😀'.repeat(16)}`, ' A123 ']) {
+    validateNewPassword(password);
+  }
 });
 test('Argon2id usa salt individual e verifica senha exata', async () => {
-  const password = ' uma senha fictícia longa ';
+  const password = ' Senha-Teste1 ';
   const first = await hashPassword(password);
   const second = await hashPassword(password);
   assert.match(first, /^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);

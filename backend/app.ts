@@ -25,7 +25,7 @@ export interface AppOptions {
 export async function buildApp(options: AppOptions) {
   const now = options.now ?? Date.now;
   const accounts = new AccountService(options.db);
-  const dummyHash = await hashPassword('senha fictícia nunca utilizada');
+  const dummyHash = await hashPassword('Dummy-Senha1');
   const store = new MysqlSessionStore(options.db, now);
   const app = Fastify({
     https: options.tls,

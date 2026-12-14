@@ -36,9 +36,15 @@ docker compose run --rm --no-deps web npm run account -- recover
 
 As verificações Node foram executadas com a imagem fixada de Node 26.15.0,
 montando o repositório e usando a rede local para o MySQL de teste. Resultado:
-**8 testes unitários e 10 de integração aprovados**, sem testes ignorados.
+**8 testes unitários e 12 de integração aprovados**, sem testes ignorados.
 Auditoria: nenhuma vulnerabilidade conhecida. O override transitivo de esbuild
 foi validado pela geração e checagem das migrações.
+
+Após revisão solicitada pelo usuário, a suíte cobre senhas novas de 6 a 18
+caracteres com ao menos uma maiúscula e um número: limites de 5/6/18/19, ausência
+de cada requisito, letras acentuadas e contagem de caracteres Unicode. Testes
+com MySQL confirmam que provisionamento/recuperação rejeitam senhas inválidas sem
+alterar a conta e que contas anteriores continuam acessíveis pelo login.
 
 ## Navegador e limpeza
 

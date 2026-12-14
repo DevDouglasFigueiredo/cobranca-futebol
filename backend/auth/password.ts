@@ -1,6 +1,7 @@
 import argon2 from 'argon2';
 
 export class AccountInputError extends Error {}
+export const PASSWORD_POLICY_MESSAGE = 'A senha deve conter de 6 a 18 caracteres, pelo menos uma letra maiúscula e um número.';
 
 export function normalizeEmail(input: string): string {
   const email = input.trim().toLowerCase();
@@ -12,8 +13,8 @@ export function normalizeEmail(input: string): string {
 
 export function validateNewPassword(password: string): void {
   const length = [...password].length;
-  if (length < 15 || length > 128) {
-    throw new AccountInputError('A senha deve conter entre 15 e 128 caracteres.');
+  if (length < 6 || length > 18 || !/\p{Lu}/u.test(password) || !/[0-9]/.test(password)) {
+    throw new AccountInputError(PASSWORD_POLICY_MESSAGE);
   }
 }
 

@@ -64,7 +64,10 @@ docker compose run --rm web npm run account -- recover
 Provisionamento só permite uma conta. Recuperação pede o e-mail já cadastrado e
 uma nova senha; invalida todas as sessões anteriores. Login aceita e-mail sem
 diferenciar maiúsculas e ignora espaços nas extremidades do e-mail. Senha preserva
-espaços, aceita 15 a 128 caracteres e usa Argon2id. Não passe senhas em argumentos,
+espaços e usa Argon2id. Novas senhas devem conter de 6 a 18 caracteres, pelo menos
+uma letra maiúscula e um número (0 a 9). Não é obrigatório usar símbolo. Senhas
+já cadastradas continuam válidas até serem recuperadas; o login não reaplica a
+política de criação, evitando bloquear contas existentes. Não passe senhas em argumentos,
 variáveis de comando ou pipes; comandos administrativos exigem terminal interativo.
 
 Sessão expira oito horas após login, sem renovação. “Sair desta sessão” preserva

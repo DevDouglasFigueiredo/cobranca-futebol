@@ -27,8 +27,11 @@ O hash usa Argon2id com salt individual e parâmetros m=19456 KiB, t=2 e p=1,
 conforme o mínimo recomendado pela
 [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
 Provisionamento e recuperação solicitam senha oculta duas vezes, sem aceitá-la
-em argumentos de linha de comando. A política inicial aceita 15 a 128 caracteres,
-sem regras de composição ou remoção de espaços da senha.
+em argumentos de linha de comando. Por revisão solicitada pelo usuário antes do
+merge do #5, novas senhas devem conter de 6 a 18 caracteres, pelo menos uma letra
+maiúscula e um número de 0 a 9, sem obrigatoriedade de símbolo. Maiúsculas incluem
+letras acentuadas; espaços não são removidos e contam no tamanho. A regra se aplica
+ao provisionamento e à recuperação, sem bloquear senhas já cadastradas no login.
 
 O login permite dez tentativas por IP em quinze minutos, em memória de uma única
 instância web. Esse contador reinicia junto com o processo; não é proteção global

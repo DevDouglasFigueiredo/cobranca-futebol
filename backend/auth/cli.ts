@@ -38,7 +38,7 @@ async function main() {
   const readline = createInterface({ input: stdin, output: stdout });
   const email = await new Promise<string>((resolve) => readline.question('E-mail da conta: ', resolve));
   readline.close();
-  const password = await hiddenPassword('Nova senha (15 a 128 caracteres; entrada oculta): ');
+  const password = await hiddenPassword('Nova senha (6 a 18 caracteres, ao menos uma maiúscula e um número; entrada oculta): ');
   const confirmation = await hiddenPassword('Repita a senha: ');
   if (password !== confirmation) throw new AccountInputError('As senhas não coincidem.');
   const { db, pool } = openDatabase(process.env.DATABASE_URL);
