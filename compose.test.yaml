@@ -1,0 +1,18 @@
+name: cobranca-futebol-tests
+services:
+  mysql-test:
+    image: mysql:8.4@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
+    environment:
+      MYSQL_ROOT_PASSWORD: root-test-only
+      MYSQL_DATABASE: cobranca_test
+      MYSQL_USER: cobranca_test
+      MYSQL_PASSWORD: test-only
+    ports:
+      - "127.0.0.1:33079:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=test-only mysql -h127.0.0.1 -ucobranca_test cobranca_test -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 2s
+      timeout: 5s
+      retries: 40

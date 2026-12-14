@@ -1,0 +1,10 @@
+.git
+.agents
+.codex
+.scratch
+node_modules
+dist
+.env
+.env.*
+.local
+infra/evolution-prova

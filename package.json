@@ -1,0 +1,47 @@
+{
+  "name": "cobranca-futebol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "26.15.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start:web": "node dist/backend/web.js",
+    "start:worker": "node dist/backend/worker.js",
+    "account": "node dist/backend/auth/cli.js",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node dist/backend/db/migrate.js",
+    "test:unit": "npm run build && node --test dist/tests/unit/*.test.js",
+    "test:integration": "npm run build && node --test --test-concurrency=1 dist/tests/integration/*.test.js",
+    "test": "npm run test:unit && npm run test:integration"
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@fastify/csrf-protection": "8.0.2",
+    "@fastify/formbody": "9.0.2",
+    "@fastify/helmet": "13.2.1",
+    "@fastify/rate-limit": "11.3.0",
+    "@fastify/session": "11.2.2",
+    "@fastify/static": "11.0.0",
+    "@fastify/view": "12.0.1",
+    "argon2": "0.45.3",
+    "drizzle-orm": "0.45.4",
+    "ejs": "7.0.2",
+    "fastify": "5.12.9",
+    "mysql2": "3.26.6"
+  },
+  "devDependencies": {
+    "@types/ejs": "3.1.5",
+    "@types/node": "26.6.12",
+    "drizzle-kit": "0.31.11",
+    "typescript": "7.0.2"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.28.2"
+    }
+  }
+}

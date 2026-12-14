@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel · Mensalidades do futebol</title>
+  <link rel="stylesheet" href="/static/panel.css">
+</head>
+<body><main class="card">
+  <p class="eyebrow">Mensalidades do futebol</p>
+  <h1>Painel do responsável</h1>
+  <p>Acesso autenticado como <strong><%= email %></strong>.</p>
+  <form action="/logout" method="post">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button type="submit">Sair desta sessão</button>
+  </form>
+</main></body>
+</html>
