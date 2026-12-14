@@ -5,9 +5,8 @@ e sessões usam MySQL 8.4/InnoDB com Drizzle/mysql2. Web e worker compartilham a
 mesma imagem Docker, com processos separados. Requisitos vigentes na
 [spec #1](https://github.com/DevDouglasFigueiredo/cobranca-futebol/issues/1).
 
-O ticket #5 entrega autenticação e página inicial. Cadastro de mensalistas,
-mensalidades, outbox, agenda e integração WhatsApp serão implementados nos tickets
-seguintes. Esta configuração usa dados fictícios, não realiza envios e não altera
+Os tickets #5 e #6 entregam autenticação, cadastro de mensalistas, configuração
+e consulta de mensalidades por competência. Esta configuração usa dados fictícios, não realiza envios e não altera
 o ambiente da prova Evolution.
 
 ## Desenvolvimento com Compose e HTTPS local
@@ -115,7 +114,28 @@ logout por sessão e gravações concorrentes contra uma sessão revogada. Confi
 também login/erro/logout pelo navegador em tela estreita e larga, usando teclado.
 
 `REAL_SENDS_ENABLED=false` é imposto pelo Compose e exigido na inicialização de
-web/worker. O worker limpa sessões expiradas, mas ainda não gera cobranças nem
-consome outbox. A imagem final não inclui ferramentas de desenvolvimento. Um
+web/worker. O worker limpa sessões expiradas e recupera mensalidades ausentes na inicialização
+e a cada minuto. A imagem final não inclui ferramentas de desenvolvimento. Um
 override restrito de esbuild corrige a dependência transitiva antiga do Drizzle
 Kit; validar geração de migrações ao atualizar essa ferramenta.
+
+
+## Mensalistas e competências
+
+Após entrar, abra “Mensalistas e mensalidades”. Configure início da operação,
+valor, vencimento, chave Pix e recebedor. O início aceita mês atual ou futuro e
+fica fixo após a primeira mensalidade. Padrões são R$ 100 e dia 10. Alterações de
+valor e vencimento valem para competências futuras. Dias inexistentes usam o
+último dia do mês.
+
+Cadastre nome e WhatsApp com DDI e DDD. Marque sua própria participação como
+responsável. Entrada padrão ocorre no próximo mês, respeitando o início da
+operação. A opção de incluir no mês atual gera obrigação integral. A lista mantém
+ordem de cadastro. Edição atualiza o contato imediatamente e o nome nas próximas
+competências. Desativação preserva obrigações existentes e encerra participação
+para competências futuras. Consulte meses anteriores no filtro de competência.
+
+Mudanças de chave Pix são auditadas. O serviço e o worker preservam mensalidades
+existentes e recuperam meses ausentes sem criar dívida anterior ao início.
+Aplicar a migração do #6 antes de atualizar web e worker conforme os comandos de
+migração acima. Dados de autenticação existentes são preservados.

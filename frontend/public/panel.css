@@ -13,3 +13,10 @@ button:hover { background: #17432f; }
 [role="alert"] { color: #9e241a; }
 .muted { color: #4e6358; font-size: .9rem; }
 strong { overflow-wrap: anywhere; }
+.panel { max-width: 48rem; }
+section { margin-top: 2rem; border-top: 1px solid #c9d9cf; padding-top: 1rem; }
+article { margin: 1rem 0; padding: 1rem; border: 1px solid #c9d9cf; border-radius: .5rem; overflow-wrap: anywhere; }
+summary { cursor: pointer; padding: .75rem 0; }
+.check { display: flex; gap: .75rem; align-items: center; min-height: 44px; }
+.check input { width: auto; flex-shrink: 0; }
+a { color: #205b40; }

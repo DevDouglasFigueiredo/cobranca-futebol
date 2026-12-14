@@ -10,6 +10,8 @@ import helmet from '@fastify/helmet';
 import ejs from 'ejs';
 import { resolve } from 'node:path';
 import type { Database } from './db/connection.js';
+import { MembershipService } from './members/service.js';
+import { MemberInputError } from './members/input.js';
 import { AccountService } from './auth/accounts.js';
 import { hashPassword } from './auth/password.js';
 import { MysqlSessionStore, SESSION_DURATION_MS } from './auth/session-store.js';
@@ -32,6 +34,17 @@ export async function buildApp(options: AppOptions) {
     trustProxy: false,
     bodyLimit: 8192,
     logger: options.logger ? { redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'] } : false,
+  });
+  app.setErrorHandler((error, _request, reply) => {
+    const code = error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number'
+      ? error.statusCode : 500;
+    if (code >= 500) app.log.error({ code: 'request_failed' }, 'Falha ao atender requisição.');
+    const messages: Record<number, string> = {
+      400: 'Dados inválidos. Confira os campos e tente novamente.',
+      403: 'Formulário inválido ou expirado. Reabra a página e tente novamente.',
+      429: 'Muitas tentativas. Aguarde antes de tentar novamente.',
+    };
+    return reply.code(code).type('text/plain; charset=utf-8').send(messages[code] ?? 'Não foi possível atender à solicitação.');
   });
   await app.register(helmet, { contentSecurityPolicy: { directives: { formAction: ["'self'"], frameAncestors: ["'none'"] } } });
   await app.register(formbody);
@@ -101,21 +114,51 @@ export async function buildApp(options: AppOptions) {
     if (!account) return reply.redirect('/login');
     return reply.viewAsync('home.ejs', { email: account.email, csrf: reply.generateCsrf() });
   });
+  await app.register(async panel => {
+    const service = new MembershipService(options.db, now);
+    panel.addHook('preHandler', async (request, reply) => {
+      const account = await loggedAccount(request.session.accountVersion, request.session.validUntil);
+      if (!account) return reply.redirect('/login');
+    });
+    const render = async (reply: import('fastify').FastifyReply, month?: string, error: string | null = null) => {
+      return reply.viewAsync('members.ejs', { ...await service.panel(month), csrf: reply.generateCsrf(), error });
+    };
+    panel.get<{ Querystring: { month?: string } }>('/mensalistas', { schema: { querystring: { type: 'object', properties: { month: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' } } } } }, async (request, reply) => {
+      try { return await render(reply, request.query.month); }
+      catch (error) {
+        if (error instanceof Error && error.message === 'Competência inválida.') return render(reply.code(400), undefined, error.message);
+        throw error;
+      }
+    });
+    const actions = {
+      settings: async (body: Record<string, unknown>) => {
+        const account = await accounts.current();
+        await service.configure(body, account!.email);
+      },
+      add: (body: Record<string, unknown>) => service.add(body),
+      edit: (body: Record<string, unknown>, id: number) => service.edit(id, body),
+      deactivate: (_body: Record<string, unknown>, id: number) => service.deactivate(id),
+    };
+    for (const action of ['settings', 'add', 'edit', 'deactivate'] as const) {
+      const path = action === 'settings' || action === 'add' ? `/mensalistas/${action}` : `/mensalistas/:id/${action}`;
+      panel.post<{ Body: Record<string, unknown>; Params: { id?: string } }>(path, { preValidation: panel.csrfProtection }, async (request, reply) => {
+        try {
+          const id = Number(request.params.id);
+          if ((action === 'edit' || action === 'deactivate') && (!Number.isSafeInteger(id) || id < 1)) throw new MemberInputError('Mensalista inválido.');
+          if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) throw new MemberInputError('Formulário inválido.');
+          await actions[action](request.body, id);
+          return reply.code(303).redirect('/mensalistas');
+        } catch (error) {
+          if (error instanceof MemberInputError) return render(reply.code(400), undefined, error.message);
+          throw error;
+        }
+      });
+    }
+  });
   app.post('/logout', { preValidation: app.csrfProtection }, async (request, reply) => {
     await request.session.destroy();
     reply.clearCookie('__Host-panel', { path: '/', secure: true, httpOnly: true, sameSite: 'lax' });
     return reply.code(303).redirect('/login');
-  });
-  app.setErrorHandler((error, _request, reply) => {
-    const code = error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number'
-      ? error.statusCode : 500;
-    if (code >= 500) app.log.error({ code: 'request_failed' }, 'Falha ao atender requisição.');
-    const messages: Record<number, string> = {
-      400: 'Dados inválidos. Confira os campos e tente novamente.',
-      403: 'Formulário inválido ou expirado. Reabra a página e tente novamente.',
-      429: 'Muitas tentativas. Aguarde antes de tentar novamente.',
-    };
-    return reply.code(code).type('text/plain; charset=utf-8').send(messages[code] ?? 'Não foi possível atender à solicitação.');
   });
   await store.removeExpired();
   return app;

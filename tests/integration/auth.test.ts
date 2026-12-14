@@ -9,7 +9,7 @@ import { sql } from 'drizzle-orm';
 import { buildApp } from '../../backend/app.js';
 import { openDatabase } from '../../backend/db/connection.js';
 import { migrateDatabase } from '../../backend/db/migrations.js';
-import { accounts, sessions } from '../../backend/db/schema.js';
+import { accounts, sessions, dues, members, operation, pixAudit } from '../../backend/db/schema.js';
 import { AccountService } from '../../backend/auth/accounts.js';
 import { MysqlSessionStore, SESSION_DURATION_MS } from '../../backend/auth/session-store.js';
 
@@ -251,4 +251,31 @@ test('HTTPS real valida certificado e entrega formulário com cookie Secure', as
   assert.equal(response.status, 200);
   assert.match(response.cookie, /Secure/);
   assert.match(response.body, /Acesso do responsável/);
+});
+
+
+test('painel de mensalistas protege alterações, valida entradas e escapa nomes pelo HTTPS', async () => {
+  await db.delete(dues); await db.delete(members); await db.delete(pixAudit);
+  await db.update(operation).set({ settings: null, startLocked: 0 });
+  await service.provision(email, password);
+  const app = await application();
+  assert.equal((await inject(app, '/mensalistas')).headers.location, '/login');
+  const authenticated = cookie((await login(app)).response);
+  const headers = { cookie: authenticated };
+  const page = await inject(app, { url: '/mensalistas', headers });
+  const token = csrf(page.body);
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
+  const month = `${parts.find(p => p.type === 'year')!.value}-${parts.find(p => p.type === 'month')!.value}`;
+  const settings = { startMonth: month, amount: '100', dueDay: '10', pixKey: 'ficticio@example.test', receiver: 'Fictício', _csrf: token };
+  assert.equal((await inject(app, { method: 'POST', url: '/mensalistas/settings', headers, payload: { ...settings, _csrf: undefined } })).statusCode, 403);
+  assert.equal((await inject(app, { method: 'POST', url: '/mensalistas/settings', headers, payload: settings })).statusCode, 303);
+  const invalid = await inject(app, { method: 'POST', url: '/mensalistas/add', headers, payload: { name: '', phone: 'abc', _csrf: token } });
+  assert.equal(invalid.statusCode, 400);
+  assert.match(invalid.body, /role="alert"/);
+  assert.equal((await inject(app, { method: 'POST', url: '/mensalistas/add', headers, payload: { name: '<script>teste</script>', phone: '5548999990000', includeCurrent: 'on', _csrf: token } })).statusCode, 303);
+  const result = await inject(app, { url: '/mensalistas', headers });
+  assert.equal(result.statusCode, 200);
+  assert.ok(!result.body.includes('<script>teste'));
+  assert.match(result.body, /&lt;script&gt;teste/);
+  assert.match(result.body, /pendente/);
 });

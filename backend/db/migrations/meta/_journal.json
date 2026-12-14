@@ -8,6 +8,13 @@
       "when": 1797198818849,
       "tag": "0000_cold_gressill",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1797213218869,
+      "tag": "0001_wooden_white_tiger",
+      "breakpoints": true
     }
   ]
 }

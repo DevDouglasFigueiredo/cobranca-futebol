@@ -10,6 +10,7 @@
   <p class="eyebrow">Mensalidades do futebol</p>
   <h1>Painel do responsável</h1>
   <p>Acesso autenticado como <strong><%= email %></strong>.</p>
+  <p><a href="/mensalistas">Mensalistas e mensalidades</a></p>
   <form action="/logout" method="post">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <button type="submit">Sair desta sessão</button>
