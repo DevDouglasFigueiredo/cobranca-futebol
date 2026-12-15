@@ -1,5 +1,7 @@
 > **Rascunho histórico.** Para implementação, consulte a [spec vigente no GitHub](https://github.com/DevDouglasFigueiredo/cobranca-futebol/issues/1) e os [ADRs](docs/adr/). Valores, tecnologias e alternativas abaixo refletem a proposta inicial.
 
+Escopo vigente do painel e participação nos disparos: [decisão sobre cadastro](docs/adr/0012-painel-exclusivo-para-cadastro.md).
+
 Plano de desenvolvimento — cobrança do futebol via WhatsApp
 1. Objetivo
 Construir aplicação para gerenciar mensalidades de um grupo de futebol, usando Evolution API com conexão WhatsApp via Baileys.

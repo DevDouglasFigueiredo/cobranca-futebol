@@ -1,3 +1,5 @@
+import { proofTransport } from './payments/transport.js';
+
 export function readConfig(env: NodeJS.ProcessEnv = process.env) {
   const databaseUrl = env.DATABASE_URL;
   const sessionSecret = env.SESSION_SECRET;
@@ -7,8 +9,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
   if (!sessionSecret || sessionSecret.length < 32) {
     throw new Error('SESSION_SECRET deve conter pelo menos 32 caracteres aleatórios.');
   }
-  if (env.REAL_SENDS_ENABLED !== 'false') {
-    throw new Error('Este estágio exige REAL_SENDS_ENABLED=false.');
-  }
-  return { databaseUrl, sessionSecret };
+  const transport = proofTransport(env);
+  return { databaseUrl, sessionSecret, transport };
 }

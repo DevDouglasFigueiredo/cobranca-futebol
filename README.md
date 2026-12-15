@@ -5,9 +5,8 @@ e sessões usam MySQL 8.4/InnoDB com Drizzle/mysql2. Web e worker compartilham a
 mesma imagem Docker, com processos separados. Requisitos vigentes na
 [spec #1](https://github.com/DevDouglasFigueiredo/cobranca-futebol/issues/1).
 
-Os tickets #5 e #6 entregam autenticação, cadastro de mensalistas, configuração
-e consulta de mensalidades por competência. Esta configuração usa dados fictícios, não realiza envios e não altera
-o ambiente da prova Evolution.
+O painel autenticado administra o cadastro. Cobranças e conferências pertencem
+ao fluxo do WhatsApp. O Compose local simula envios.
 
 ## Desenvolvimento com Compose e HTTPS local
 
@@ -113,29 +112,22 @@ provisionamento, recuperação, CSRF, cookies, expiração, persistência após 
 logout por sessão e gravações concorrentes contra uma sessão revogada. Confira
 também login/erro/logout pelo navegador em tela estreita e larga, usando teclado.
 
-`REAL_SENDS_ENABLED=false` é imposto pelo Compose e exigido na inicialização de
-web/worker. O worker limpa sessões expiradas e recupera mensalidades ausentes na inicialização
+`REAL_SENDS_ENABLED=false` é imposto pelo Compose de desenvolvimento. As tentativas locais ficam registradas como simuladas. O worker limpa sessões expiradas e recupera mensalidades ausentes na inicialização
 e a cada minuto. A imagem final não inclui ferramentas de desenvolvimento. Um
 override restrito de esbuild corrige a dependência transitiva antiga do Drizzle
 Kit; validar geração de migrações ao atualizar essa ferramenta.
 
 
-## Mensalistas e competências
+## Cadastro de mensalistas
 
-Após entrar, abra “Mensalistas e mensalidades”. Configure início da operação,
-valor, vencimento, chave Pix e recebedor. O início aceita mês atual ou futuro e
-fica fixo após a primeira mensalidade. Padrões são R$ 100 e dia 10. Alterações de
-valor e vencimento valem para competências futuras. Dias inexistentes usam o
-último dia do mês.
+Após o login, abra **Cadastro de mensalistas**. Informe nome e telefone com DDI
+e DDD. E-mail é opcional. Edite o cadastro para atualizar o contato. A ação
+**Remover** pede confirmação e retira o jogador da lista de cobranças.
 
-Cadastre nome e WhatsApp com DDI e DDD. Marque sua própria participação como
-responsável. Entrada padrão ocorre no próximo mês, respeitando o início da
-operação. A opção de incluir no mês atual gera obrigação integral. A lista mantém
-ordem de cadastro. Edição atualiza o contato imediatamente e o nome nas próximas
-competências. Desativação preserva obrigações existentes e encerra participação
-para competências futuras. Consulte meses anteriores no filtro de competência.
+O fluxo financeiro continua pelo WhatsApp. Veja o [ADR 0012](docs/adr/0012-painel-exclusivo-para-cadastro.md).
 
-Mudanças de chave Pix são auditadas. O serviço e o worker preservam mensalidades
-existentes e recuperam meses ausentes sem criar dívida anterior ao início.
-Aplicar a migração do #6 antes de atualizar web e worker conforme os comandos de
-migração acima. Dados de autenticação existentes são preservados.
+Para configurar o worker em uma instalação nova, o operador pode aplicar um
+arquivo JSON local com `docker compose exec -T worker node dist/backend/members/configure.js < configuracao.json`.
+Guarde o arquivo fora do Git. Campos: `startMonth` (AAAA-MM), `amount` (ex.
+"100,00"), `dueDay` (ex. "10"), `pixKey` e `receiver`. Instalações já
+configuradas continuam usando os dados persistidos. O cadastro independe dessa etapa.

@@ -4,9 +4,10 @@ import { memberInput, settingsInput } from '../../backend/members/input.js';
 
 test('cadastro normaliza telefone e entrada no mês é opção explícita', () => {
   assert.deepEqual(memberInput({ name: ' Jogador fictício ', phone: '+55 (48) 99999-0000' }), {
-    name: 'Jogador fictício', phone: '5548999990000', includeCurrent: false,
+    name: 'Jogador fictício', phone: '5548999990000', email: null,
   });
-  assert.equal(memberInput({ name: 'Jogador', phone: '5548999990000', includeCurrent: 'on' }).includeCurrent, true);
+  assert.equal(memberInput({ name: 'Jogador', phone: '5548999990000', email: 'a@b.test' }).email, 'a@b.test');
+  assert.throws(() => memberInput({ name: 'Jogador', phone: '5548999990000', email: 'inválido' }));
   for (const phone of ['abc', '0000', '5548<script>', '1'.repeat(16)]) {
     assert.throws(() => memberInput({ name: 'Jogador', phone }));
   }

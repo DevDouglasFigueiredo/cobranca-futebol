@@ -3,48 +3,29 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mensalistas · Futebol</title><link rel="stylesheet" href="/static/panel.css"></head>
 <body><main class="card panel">
-<nav><a href="/">Painel</a></nav><h1>Mensalistas e mensalidades</h1>
+<nav><a href="/">Painel</a></nav><h1>Cadastro de mensalistas</h1>
 <% if (error) { %><p role="alert"><%= error %></p><% } %>
-<section aria-labelledby="settings-title"><h2 id="settings-title">Configuração</h2>
-<form action="/mensalistas/settings" method="post">
-<input type="hidden" name="_csrf" value="<%= csrf %>">
-<label for="start">Início da operação</label>
-<input id="start" type="month" name="startMonth" value="<%= settings?.startMonth ?? currentMonth %>" <% if (startLocked) { %>readonly<% } else { %>min="<%= currentMonth %>"<% } %> required>
-<% if (startLocked) { %><p>Início fixado após a primeira mensalidade.</p><% } %>
-<label for="amount">Mensalidade (R$)</label><input id="amount" name="amount" inputmode="decimal" value="<%= ((settings?.amountCents ?? 10000)/100).toFixed(2) %>" required>
-<label for="day">Dia do vencimento</label><input id="day" name="dueDay" type="number" min="1" max="31" value="<%= settings?.dueDay ?? 10 %>" required>
-<p>Alterações de valor e vencimento valem para competências futuras. Se o dia não existir, vence no último dia do mês.</p>
-<label for="pix">Chave Pix</label><input id="pix" name="pixKey" maxlength="140" value="<%= settings?.pixKey ?? '' %>" required>
-<label for="receiver">Recebedor</label><input id="receiver" name="receiver" maxlength="100" value="<%= settings?.receiver ?? '' %>" required>
-<button>Salvar configuração</button></form></section>
-<% if (settings) { %>
 <section aria-labelledby="add-title"><h2 id="add-title">Cadastrar mensalista</h2>
 <form action="/mensalistas/add" method="post">
 <input type="hidden" name="_csrf" value="<%= csrf %>">
 <label for="name">Nome</label><input id="name" name="name" maxlength="100" required>
 <label for="phone">WhatsApp com DDI e DDD</label><input id="phone" name="phone" type="tel" maxlength="40" required>
-<label class="check"><input type="checkbox" name="includeCurrent"> Incluir neste mês pelo valor integral</label>
-<label class="check"><input type="checkbox" name="responsible"> Sou o responsável pelo grupo</label>
-<p>Sem inclusão neste mês, participação começa no próximo mês, respeitando o início da operação.</p>
+<label for="email">E-mail (opcional)</label><input id="email" name="email" type="email" maxlength="254">
 <button>Cadastrar mensalista</button></form></section>
 <section aria-labelledby="players-title"><h2 id="players-title">Cadastro</h2>
 <% for (const player of members) { %>
-<article><h3><%= player.name %><%= player.responsible ? ' · Responsável' : '' %></h3>
-<p><%= player.phone %> · Entrada em <%= player.startMonth %></p>
-<% if (player.endMonth) { %><p>Desativado para competências a partir de <%= player.endMonth %></p><% } %>
+<article><h3><%= player.name %></h3>
+<p><%= player.phone %><%= player.email ? ' · ' + player.email : '' %></p>
 <details><summary>Editar <%= player.name %></summary>
 <form action="/mensalistas/<%= player.id %>/edit" method="post">
 <input type="hidden" name="_csrf" value="<%= csrf %>">
 <label for="name-<%= player.id %>">Nome</label><input id="name-<%= player.id %>" name="name" maxlength="100" value="<%= player.name %>" required>
 <label for="phone-<%= player.id %>">WhatsApp</label><input id="phone-<%= player.id %>" name="phone" type="tel" maxlength="40" value="<%= player.phone %>" required>
-<label class="check"><input type="checkbox" name="responsible" <%= player.responsible ? 'checked' : '' %>> Sou o responsável pelo grupo</label>
-<p>Nome atualizado passa a valer nas próximas competências. Contato é atualizado imediatamente.</p><button>Salvar cadastro</button></form></details>
-<% if (!player.endMonth) { %><form action="/mensalistas/<%= player.id %>/deactivate" method="post"><input type="hidden" name="_csrf" value="<%= csrf %>"><button>Desativar <%= player.name %> nas próximas competências</button></form><% } %>
+<label for="email-<%= player.id %>">E-mail (opcional)</label><input id="email-<%= player.id %>" name="email" type="email" maxlength="254" value="<%= player.email ?? '' %>">
+<button>Salvar cadastro</button></form></details>
+<details><summary>Remover <%= player.name %></summary>
+<p>Ao remover este mensalista, as cobranças por WhatsApp param.</p>
+<form action="/mensalistas/<%= player.id %>/deactivate" method="post"><input type="hidden" name="_csrf" value="<%= csrf %>"><button>Confirmar remoção de <%= player.name %></button></form></details>
 </article><% } %>
-<% if (!members.length) { %><p>Nenhum mensalista cadastrado.</p><% } %></section>
-<% } %>
-<section aria-labelledby="dues-title"><h2 id="dues-title">Mensalidades</h2>
-<form action="/mensalistas" method="get"><label for="month">Competência</label><input id="month" name="month" type="month" value="<%= month %>" required><button>Consultar mês</button></form>
-<% for (const due of dues) { %><article><h3><%= due.name %></h3><p><%= (due.amountCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) %> · Vencimento <%= due.dueDate.split('-').reverse().join('/') %></p><p>Estado: <%= due.status %></p></article><% } %>
-<% if (!dues.length) { %><p>Nenhuma mensalidade nesta competência.</p><% } %>
+<% if (!members.length) { %><p>Nenhum mensalista cadastrado.</p><% } %>
 </section></main></body></html>

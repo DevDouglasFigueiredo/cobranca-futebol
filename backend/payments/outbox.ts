@@ -1,0 +1,75 @@
+import { and, asc, desc, eq, lte } from 'drizzle-orm';
+import type { Database } from '../db/connection.js';
+import { attempts, dues, members, operation, outbox, payments, receipts } from '../db/schema.js';
+import { listText, receiptText } from './messages.js';
+
+export type SendResult = { result: 'accepted' | 'simulated' | 'transient' | 'permanent' | 'uncertain'; messageId?: string };
+export type Transport = (destination: string, text: string) => Promise<SendResult>;
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+export class OutboxWorker {
+  constructor(private db: Database, private send: Transport, private group: string, private now = Date.now,
+    private retryDelays: readonly number[] = [60_000, 300_000]) {}
+
+  private async reserve(tx: Tx) {
+    // The operation has one group. Use its existing lock for short reservation/version decisions.
+    await tx.select({ id: operation.id }).from(operation).where(eq(operation.id, 1)).for('update');
+    const now = this.now();
+    const active = await tx.select().from(outbox).where(eq(outbox.state, 'sending'));
+    const busy = new Set<string | null>();
+    for (const job of active) {
+      if (job.availableAt > now) { busy.add(job.month); continue; }
+      // A crash can happen after submission but before saving the response.
+      await tx.update(outbox).set({ state: 'uncertain' }).where(eq(outbox.id, job.id));
+      await tx.update(attempts).set({ result: 'uncertain' }).where(and(eq(attempts.jobId, job.id), eq(attempts.result, 'sending')));
+    }
+    const ready = await tx.select().from(outbox).where(and(eq(outbox.state, 'pending'), lte(outbox.availableAt, now))).orderBy(asc(outbox.id));
+    for (const job of ready) {
+      if (job.month && busy.has(job.month)) continue;
+      let destination: string;
+      let text: string;
+      if (job.month) {
+        const [latest] = await tx.select({ id: outbox.id }).from(outbox).where(eq(outbox.month, job.month)).orderBy(desc(outbox.id)).limit(1);
+        if (latest!.id !== job.id) {
+          await tx.update(outbox).set({ state: 'superseded' }).where(eq(outbox.id, job.id));
+          continue;
+        }
+        const rows = await tx.select().from(dues).where(eq(dues.month, job.month)).orderBy(asc(dues.position));
+        text = listText(job.month, rows);
+        destination = this.group;
+      } else {
+        const [player] = await tx.select({ phone: members.phone }).from(receipts)
+          .innerJoin(members, eq(receipts.memberId, members.id)).where(eq(receipts.id, job.receiptId));
+        destination = player!.phone;
+        const lines = await tx.select().from(payments).where(eq(payments.receiptId, job.receiptId)).orderBy(asc(payments.month));
+        text = receiptText(lines);
+      }
+      const count = job.attempts + 1;
+      await tx.update(outbox).set({ state: 'sending', attempts: count, availableAt: now + 60_000 }).where(eq(outbox.id, job.id));
+      const [attempt] = await tx.insert(attempts).values({ jobId: job.id, at: now, result: 'sending' }).$returningId();
+      return { id: job.id, count, attemptId: attempt!.id, destination, text };
+    }
+    return null;
+  }
+
+  async runOne() {
+    const job = await this.db.transaction(tx => this.reserve(tx));
+    if (!job) return false;
+    let outcome: SendResult;
+    try { outcome = await this.send(job.destination, job.text); }
+    catch { outcome = { result: 'uncertain' }; }
+    await this.db.transaction(async tx => {
+      await tx.select({ id: operation.id }).from(operation).where(eq(operation.id, 1)).for('update');
+      const delay = this.retryDelays[job.count - 1];
+      const retry = outcome.result === 'transient' && delay !== undefined;
+      const state = retry ? 'pending' : outcome.result === 'transient' ? 'exhausted' : outcome.result;
+      await tx.update(outbox).set({ state, availableAt: this.now() + (retry ? delay : 0) })
+        .where(and(eq(outbox.id, job.id), eq(outbox.state, 'sending')));
+      await tx.update(attempts).set({ result: outcome.result, messageId: outcome.messageId ?? null })
+        .where(and(eq(attempts.id, job.attemptId), eq(attempts.result, 'sending')));
+    });
+    return true;
+  }
+
+  async drain() { while (await this.runOne()) { /* Reserve one message per transaction. */ } }
+}

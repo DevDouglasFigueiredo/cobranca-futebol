@@ -1,0 +1,16 @@
+export type Line = { month: string; amountCents: number };
+export const money = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const total = (lines: readonly Line[]) => lines.reduce((sum, line) => sum + line.amountCents, 0);
+export const payable = (status: string) => ['pendente', 'aguardando conferência'].includes(status);
+export function receiptText(lines: Line[]) {
+  return ['Pagamento confirmado', ...lines.map(l => l.month + ' · ' + money(l.amountCents)),
+    'Total recebido: ' + money(total(lines))].join('\n');
+}
+export function listText(month: string, rows: (Line & { name: string; status: string })[]) {
+  const valid = rows.filter(r => r.status !== 'cancelado');
+  const paid = valid.filter(r => r.status === 'pago');
+  return ['Mensalidades · ' + month, 'Mensalidade: ' + money(rows[0]!.amountCents),
+    ...rows.map(r => r.name + ' · ' + (r.status === 'pago' ? 'Pago' : r.status === 'cancelado' ? 'Cancelado' : 'Em aberto')),
+    'Confirmados: ' + paid.length + '/' + valid.length, 'Recebido: ' + money(total(paid)),
+    'Em aberto: ' + money(total(valid) - total(paid))].join('\n');
+}
