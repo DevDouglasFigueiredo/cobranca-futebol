@@ -1,4 +1,4 @@
-import { asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { Database } from '../db/connection.js';
 import { dues, members, operation, pixAudit } from '../db/schema.js';
 import { dueDate, monthAt, nextMonth, validMonth } from './calendar.js';
@@ -29,6 +29,8 @@ export class MembershipService {
         generated = true;
       }
     }
+    await tx.update(dues).set({ status: 'encerrada sem pagamento' })
+      .where(and(lt(dues.month, current), eq(dues.status, 'pendente')));
     if (generated && !state.startLocked) {
       state.startLocked = 1;
       await tx.update(operation).set({ startLocked: 1 }).where(eq(operation.id, 1));

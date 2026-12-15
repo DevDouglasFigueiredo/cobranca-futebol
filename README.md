@@ -125,9 +125,15 @@ e DDD. E-mail é opcional. Edite o cadastro para atualizar o contato. A ação
 **Remover** pede confirmação e retira o jogador da lista de cobranças.
 
 O fluxo financeiro continua pelo WhatsApp. Veja o [ADR 0012](docs/adr/0012-painel-exclusivo-para-cadastro.md).
+Cobranças e novos avisos de pagamento abrangem somente o mês vigente; mensalidades não pagas encerram na virada, com histórico preservado. Veja o [ADR 0013](docs/adr/0013-cobranca-somente-da-competencia-vigente.md).
 
 Para configurar o worker em uma instalação nova, o operador pode aplicar um
 arquivo JSON local com `docker compose exec -T worker node dist/backend/members/configure.js < configuracao.json`.
 Guarde o arquivo fora do Git. Campos: `startMonth` (AAAA-MM), `amount` (ex.
 "100,00"), `dueDay` (ex. "10"), `pixKey` e `receiver`. Instalações já
 configuradas continuam usando os dados persistidos. O cadastro independe dessa etapa.
+
+A agenda usa 9h por padrão e 9h, 15h e 20h para mensalidade vigente vencida.
+Para alterar horários, envie JSON ao comando local `docker compose exec -T worker npm run schedule < agenda.json`.
+Exemplo: `{"standard":["09:00"],"overdue":["09:00","15:00","20:00"]}`.
+Horários são de America/Sao_Paulo e passam a valer para os próximos disparos.

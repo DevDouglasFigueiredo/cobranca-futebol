@@ -10,12 +10,13 @@ export function proofTransport(env: NodeJS.ProcessEnv): { send: Transport; group
     throw new Error('Envios reais exigem instância, grupo e contatos explícitos da prova.');
   }
   const allowed = new Set([...contacts, group]);
-  return { group, send: async (number, text) => {
+  return { group, send: async (number, text, action) => {
     if (!allowed.has(number)) return { result: 'permanent' };
     try {
-      const response = await fetch(url.replace(/\/$/, '') + '/message/sendText/' + encodeURIComponent(instance), {
+      const response = await fetch(url.replace(/\/$/, '') + '/message/' + (action ? 'sendButtons' : 'sendText') + '/' + encodeURIComponent(instance), {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
-        headers: { apikey: key, 'content-type': 'application/json' }, body: JSON.stringify({ number, text }),
+        headers: { apikey: key, 'content-type': 'application/json' },
+        body: JSON.stringify(action ? { number, title: text, buttons: [{ type: 'reply', displayText: action.label, id: action.id }] } : { number, text }),
       });
       if ([400, 401, 403, 404].includes(response.status)) return { result: 'permanent' };
       if (!response.ok) return { result: 'uncertain' };

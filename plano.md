@@ -1,5 +1,7 @@
 > **Rascunho histórico.** Para implementação, consulte a [spec vigente no GitHub](https://github.com/DevDouglasFigueiredo/cobranca-futebol/issues/1) e os [ADRs](docs/adr/). Valores, tecnologias e alternativas abaixo refletem a proposta inicial.
 
+> **Escopo atual:** cobranças e ações “Já paguei” abrangem somente a competência vigente. Mensalidades não pagas encerram na virada, sem dívida cobrável nos meses seguintes. Veja o [ADR 0013](docs/adr/0013-cobranca-somente-da-competencia-vigente.md). As propostas abaixo sobre dívidas antigas e múltiplas competências estão superadas.
+
 Escopo vigente do painel e participação nos disparos: [decisão sobre cadastro](docs/adr/0012-painel-exclusivo-para-cadastro.md).
 
 Plano de desenvolvimento — cobrança do futebol via WhatsApp

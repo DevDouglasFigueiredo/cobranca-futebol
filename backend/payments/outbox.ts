@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import type { Database } from '../db/connection.js';
 import { attempts, dues, members, operation, outbox, payments, receipts } from '../db/schema.js';
-import { listText, receiptText } from './messages.js';
+import { monthAt } from '../members/calendar.js';
+import { chargeText, listText, receiptText } from './messages.js';
 
 export type SendResult = { result: 'accepted' | 'simulated' | 'transient' | 'permanent' | 'uncertain'; messageId?: string };
-export type Transport = (destination: string, text: string) => Promise<SendResult>;
+export type SendAction = { id: string; label: string };
+export type Transport = (destination: string, text: string, action?: SendAction) => Promise<SendResult>;
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 export class OutboxWorker {
@@ -13,7 +15,7 @@ export class OutboxWorker {
 
   private async reserve(tx: Tx) {
     // The operation has one group. Use its existing lock for short reservation/version decisions.
-    await tx.select({ id: operation.id }).from(operation).where(eq(operation.id, 1)).for('update');
+    const [operationState] = await tx.select().from(operation).where(eq(operation.id, 1)).for('update');
     const now = this.now();
     const active = await tx.select().from(outbox).where(eq(outbox.state, 'sending'));
     const busy = new Set<string | null>();
@@ -28,7 +30,20 @@ export class OutboxWorker {
       if (job.month && busy.has(job.month)) continue;
       let destination: string;
       let text: string;
-      if (job.month) {
+      let action: SendAction | undefined;
+      if (job.dueId) {
+        const [row] = await tx.select({ due: dues, member: members }).from(dues)
+          .innerJoin(members, eq(dues.memberId, members.id)).where(eq(dues.id, job.dueId));
+        if (!row || !job.slotAt || !job.actionId || !operationState?.settings ||
+          now > job.slotAt + 10 * 60_000 || row.due.month !== monthAt(now) ||
+          row.due.status !== 'pendente' || row.member.endMonth) {
+          await tx.update(outbox).set({ state: 'superseded' }).where(eq(outbox.id, job.id));
+          continue;
+        }
+        destination = row.member.phone;
+        text = chargeText(row.due.month, row.due, operationState.settings);
+        action = { id: job.actionId, label: 'Já paguei' };
+      } else if (job.month) {
         const [latest] = await tx.select({ id: outbox.id }).from(outbox).where(eq(outbox.month, job.month)).orderBy(desc(outbox.id)).limit(1);
         if (latest!.id !== job.id) {
           await tx.update(outbox).set({ state: 'superseded' }).where(eq(outbox.id, job.id));
@@ -38,6 +53,10 @@ export class OutboxWorker {
         text = listText(job.month, rows);
         destination = this.group;
       } else {
+        if (!job.receiptId) {
+          await tx.update(outbox).set({ state: 'superseded' }).where(eq(outbox.id, job.id));
+          continue;
+        }
         const [player] = await tx.select({ phone: members.phone }).from(receipts)
           .innerJoin(members, eq(receipts.memberId, members.id)).where(eq(receipts.id, job.receiptId));
         destination = player!.phone;
@@ -47,7 +66,7 @@ export class OutboxWorker {
       const count = job.attempts + 1;
       await tx.update(outbox).set({ state: 'sending', attempts: count, availableAt: now + 60_000 }).where(eq(outbox.id, job.id));
       const [attempt] = await tx.insert(attempts).values({ jobId: job.id, at: now, result: 'sending' }).$returningId();
-      return { id: job.id, count, attemptId: attempt!.id, destination, text };
+      return { id: job.id, count, attemptId: attempt!.id, destination, text, action };
     }
     return null;
   }
@@ -56,7 +75,7 @@ export class OutboxWorker {
     const job = await this.db.transaction(tx => this.reserve(tx));
     if (!job) return false;
     let outcome: SendResult;
-    try { outcome = await this.send(job.destination, job.text); }
+    try { outcome = await this.send(job.destination, job.text, job.action); }
     catch { outcome = { result: 'uncertain' }; }
     await this.db.transaction(async tx => {
       await tx.select({ id: operation.id }).from(operation).where(eq(operation.id, 1)).for('update');

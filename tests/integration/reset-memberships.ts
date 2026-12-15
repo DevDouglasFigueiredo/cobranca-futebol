@@ -4,5 +4,5 @@ import { attempts, outbox, payments, receipts, dues, members, pixAudit, operatio
 // Test callers restrict the connection to the disposable local cobranca_test database.
 export async function resetMemberships(db: Database) {
   for (const table of [attempts, outbox, payments, receipts, dues, members, pixAudit]) await db.delete(table);
-  await db.update(operation).set({ settings: null, startLocked: 0 });
+  await db.update(operation).set({ settings: null, schedule: null, startLocked: 0 });
 }
