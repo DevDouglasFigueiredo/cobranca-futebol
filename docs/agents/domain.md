@@ -1,6 +1,7 @@
 # Documentação de domínio
 
 Escopo vigente do painel e participação nos disparos: [decisão sobre cadastro](../adr/0012-painel-exclusivo-para-cadastro.md).
+Escopo temporal das cobranças: [somente competência vigente](../adr/0013-cobranca-somente-da-competencia-vigente.md).
 
 Projeto com contexto único: gestão de mensalidades do futebol.
 

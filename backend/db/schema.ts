@@ -18,6 +18,7 @@ export const sessions = mysqlTable('panel_session', {
 export const operation = mysqlTable('operation', {
   id: tinyint('id').primaryKey(),
   settings: json('settings').$type<import('../members/types.js').Settings>(),
+  schedule: json('schedule').$type<import('../charges/schedule.js').ChargeSchedule>(),
   startLocked: tinyint('start_locked').notNull().default(0),
 });
 export const members = mysqlTable('member', {
@@ -64,13 +65,17 @@ export const payments = mysqlTable('payment', {
 });
 export const outbox = mysqlTable('message_outbox', {
   id: int('id', { unsigned: true }).autoincrement().primaryKey(),
-  receiptId: varchar('receipt_id', { length: 36 }).notNull().references(() => receipts.id),
-  // NULL means private receipt. Otherwise the row ID versions the single group's monthly list.
+  receiptId: varchar('receipt_id', { length: 36 }).references(() => receipts.id),
+  dueId: int('due_id', { unsigned: true }).references(() => dues.id),
+  slotAt: bigint('slot_at', { mode: 'number', unsigned: true }),
+  actionId: varchar('action_id', { length: 36 }).unique(),
+  // A month identifies a group list. Charges and private receipts use NULL.
   month: varchar('month', { length: 7 }),
   state: varchar('state', { length: 16 }).notNull().default('pending'),
   attempts: int('attempts', { unsigned: true }).notNull().default(0),
   availableAt: bigint('available_at', { mode: 'number', unsigned: true }).notNull(),
-}, t => [index('outbox_ready').on(t.state, t.availableAt), index('outbox_month').on(t.month, t.id)]);
+}, t => [index('outbox_ready').on(t.state, t.availableAt), index('outbox_month').on(t.month, t.id),
+  uniqueIndex('one_charge_per_due_slot').on(t.dueId, t.slotAt)]);
 export const attempts = mysqlTable('send_attempt', {
   id: int('id', { unsigned: true }).autoincrement().primaryKey(),
   jobId: int('job_id', { unsigned: true }).notNull().references(() => outbox.id),
