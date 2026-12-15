@@ -24,6 +24,7 @@ export const members = mysqlTable('member', {
   id: int('id', { unsigned: true }).autoincrement().primaryKey(),
   name: varchar('name', { length: 100 }).notNull(),
   phone: varchar('phone', { length: 15 }).notNull(),
+  email: varchar('email', { length: 254 }),
   startMonth: varchar('start_month', { length: 7 }).notNull(),
   endMonth: varchar('end_month', { length: 7 }),
   names: json('names').$type<import('../members/types.js').NameVersion[]>().notNull(),
@@ -45,4 +46,35 @@ export const pixAudit = mysqlTable('pix_audit', {
   at: bigint('at', { mode: 'number', unsigned: true }).notNull(),
   previous: varchar('previous', { length: 140 }),
   current: varchar('current', { length: 140 }).notNull(),
+});
+
+// A receipt represents one Pix. Its immutable lines preserve each individual settlement.
+export const receipts = mysqlTable('payment_receipt', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  memberId: int('member_id', { unsigned: true }).notNull().references(() => members.id),
+  actor: varchar('actor', { length: 254 }).notNull(),
+  at: bigint('at', { mode: 'number', unsigned: true }).notNull(),
+});
+export const payments = mysqlTable('payment', {
+  id: int('id', { unsigned: true }).autoincrement().primaryKey(),
+  receiptId: varchar('receipt_id', { length: 36 }).notNull().references(() => receipts.id),
+  dueId: int('due_id', { unsigned: true }).notNull().references(() => dues.id),
+  month: varchar('month', { length: 7 }).notNull(),
+  amountCents: int('amount_cents', { unsigned: true }).notNull(),
+});
+export const outbox = mysqlTable('message_outbox', {
+  id: int('id', { unsigned: true }).autoincrement().primaryKey(),
+  receiptId: varchar('receipt_id', { length: 36 }).notNull().references(() => receipts.id),
+  // NULL means private receipt. Otherwise the row ID versions the single group's monthly list.
+  month: varchar('month', { length: 7 }),
+  state: varchar('state', { length: 16 }).notNull().default('pending'),
+  attempts: int('attempts', { unsigned: true }).notNull().default(0),
+  availableAt: bigint('available_at', { mode: 'number', unsigned: true }).notNull(),
+}, t => [index('outbox_ready').on(t.state, t.availableAt), index('outbox_month').on(t.month, t.id)]);
+export const attempts = mysqlTable('send_attempt', {
+  id: int('id', { unsigned: true }).autoincrement().primaryKey(),
+  jobId: int('job_id', { unsigned: true }).notNull().references(() => outbox.id),
+  at: bigint('at', { mode: 'number', unsigned: true }).notNull(),
+  result: varchar('result', { length: 16 }).notNull(),
+  messageId: varchar('message_id', { length: 255 }),
 });

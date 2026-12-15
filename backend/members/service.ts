@@ -1,4 +1,4 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../db/connection.js';
 import { dues, members, operation, pixAudit } from '../db/schema.js';
 import { dueDate, monthAt, nextMonth, validMonth } from './calendar.js';
@@ -75,15 +75,14 @@ export class MembershipService {
   async add(body: Record<string, unknown>) {
     const input = memberInput(body);
     await this.change(async (tx, state, month) => {
-      if (!state.settings) throw new MemberInputError('Configure o início da operação primeiro.');
-      const selected = input.includeCurrent ? month : nextMonth(month);
-      const startMonth = selected > state.settings.startMonth ? selected : state.settings.startMonth;
+      const selected = body.includeCurrent === 'on' ? month : nextMonth(month);
+      const startMonth = state.settings && state.settings.startMonth > selected ? state.settings.startMonth : selected;
       if (body.responsible === 'on') {
         const [existing] = await tx.select().from(members).where(eq(members.responsible, 1));
         if (existing) throw new MemberInputError('O responsável já está identificado no cadastro.');
       }
       await tx.insert(members).values({
-        name: input.name, phone: input.phone, startMonth,
+        ...input, startMonth,
         names: [{ month: startMonth, name: input.name }], responsible: body.responsible === 'on' ? 1 : null,
       });
     });
@@ -93,7 +92,7 @@ export class MembershipService {
     const input = memberInput(body);
     await this.change(async (tx, _state, month) => {
       const [player] = await tx.select().from(members).where(eq(members.id, id));
-      if (!player) throw new MemberInputError('Mensalista não encontrado.');
+      if (!player || player.endMonth) throw new MemberInputError('Mensalista não encontrado.');
       if (body.responsible === 'on') {
         const [existing] = await tx.select().from(members).where(eq(members.responsible, 1));
         if (existing && existing.id !== id) throw new MemberInputError('O responsável já está identificado no cadastro.');
@@ -101,7 +100,7 @@ export class MembershipService {
       const effective = player.startMonth > month ? player.startMonth : nextMonth(month);
       const names = player.names.filter(n => n.month < effective);
       names.push({ month: effective, name: input.name });
-      await tx.update(members).set({ name: input.name, phone: input.phone, names, responsible: body.responsible === 'on' ? 1 : null }).where(eq(members.id, id));
+      await tx.update(members).set({ ...input, names, responsible: body.responsible === 'on' ? 1 : player.responsible }).where(eq(members.id, id));
     });
   }
 
@@ -113,14 +112,10 @@ export class MembershipService {
     });
   }
 
-  async panel(selectedMonth?: string) {
-    const month = validMonth(selectedMonth ?? monthAt(this.now()));
-    const [state] = await this.db.select().from(operation).where(eq(operation.id, 1));
-    return {
-      month, currentMonth: monthAt(this.now()), settings: state?.settings ?? null,
-      startLocked: Boolean(state?.startLocked),
-      members: await this.db.select().from(members).orderBy(asc(members.id)),
-      dues: await this.db.select().from(dues).where(eq(dues.month, month)).orderBy(asc(dues.position)),
-    };
+  // This is also the source of eligible contacts for scheduled WhatsApp charges.
+  async activeContacts() {
+    return this.db.select({ id: members.id, name: members.name, phone: members.phone, email: members.email })
+      .from(members).where(isNull(members.endMonth)).orderBy(asc(members.id));
   }
+
 }

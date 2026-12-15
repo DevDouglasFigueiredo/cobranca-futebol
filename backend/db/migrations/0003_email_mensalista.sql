@@ -1,0 +1,1 @@
+ALTER TABLE `member` ADD `email` varchar(254);

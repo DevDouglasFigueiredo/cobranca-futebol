@@ -120,36 +120,26 @@ export async function buildApp(options: AppOptions) {
       const account = await loggedAccount(request.session.accountVersion, request.session.validUntil);
       if (!account) return reply.redirect('/login');
     });
-    const render = async (reply: import('fastify').FastifyReply, month?: string, error: string | null = null) => {
-      return reply.viewAsync('members.ejs', { ...await service.panel(month), csrf: reply.generateCsrf(), error });
-    };
-    panel.get<{ Querystring: { month?: string } }>('/mensalistas', { schema: { querystring: { type: 'object', properties: { month: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' } } } } }, async (request, reply) => {
-      try { return await render(reply, request.query.month); }
-      catch (error) {
-        if (error instanceof Error && error.message === 'Competência inválida.') return render(reply.code(400), undefined, error.message);
-        throw error;
-      }
-    });
+    const render = async (reply: import('fastify').FastifyReply, error: string | null = null) =>
+      reply.viewAsync('members.ejs', { members: await service.activeContacts(), csrf: reply.generateCsrf(), error });
+    panel.get('/mensalistas', async (_request, reply) => render(reply));
     const actions = {
-      settings: async (body: Record<string, unknown>) => {
-        const account = await accounts.current();
-        await service.configure(body, account!.email);
-      },
       add: (body: Record<string, unknown>) => service.add(body),
       edit: (body: Record<string, unknown>, id: number) => service.edit(id, body),
       deactivate: (_body: Record<string, unknown>, id: number) => service.deactivate(id),
     };
-    for (const action of ['settings', 'add', 'edit', 'deactivate'] as const) {
-      const path = action === 'settings' || action === 'add' ? `/mensalistas/${action}` : `/mensalistas/:id/${action}`;
+    for (const action of ['add', 'edit', 'deactivate'] as const) {
+      const path = action === 'add' ? `/mensalistas/${action}` : `/mensalistas/:id/${action}`;
       panel.post<{ Body: Record<string, unknown>; Params: { id?: string } }>(path, { preValidation: panel.csrfProtection }, async (request, reply) => {
         try {
           const id = Number(request.params.id);
           if ((action === 'edit' || action === 'deactivate') && (!Number.isSafeInteger(id) || id < 1)) throw new MemberInputError('Mensalista inválido.');
           if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) throw new MemberInputError('Formulário inválido.');
-          await actions[action](request.body, id);
+          const { name, phone, email } = request.body;
+          await actions[action]({ name, phone, email }, id);
           return reply.code(303).redirect('/mensalistas');
         } catch (error) {
-          if (error instanceof MemberInputError) return render(reply.code(400), undefined, error.message);
+          if (error instanceof MemberInputError) return render(reply.code(400), error.message);
           throw error;
         }
       });

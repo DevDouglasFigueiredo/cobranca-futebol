@@ -1,5 +1,7 @@
 # Histórico e geração das mensalidades
 
+Escopo vigente do painel e participação nos disparos: [decisão sobre cadastro](0012-painel-exclusivo-para-cadastro.md).
+
 No #6, o usuário aprovou ordem de cadastro para a lista, entrada no próximo mês
 por padrão com inclusão opcional no atual pelo valor integral, e vencimento no
 último dia quando o dia configurado não existir no mês. A primeira configuração

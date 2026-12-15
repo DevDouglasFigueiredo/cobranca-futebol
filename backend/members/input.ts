@@ -17,10 +17,9 @@ export function memberInput(body: Record<string, unknown>) {
   if (!/^[1-9]\d{7,14}$/.test(phone)) {
     throw new MemberInputError('Informe WhatsApp com DDI, DDD e número, até 15 dígitos.');
   }
-  if (body.includeCurrent !== undefined && body.includeCurrent !== 'on') {
-    throw new MemberInputError('Opção de inclusão inválida.');
-  }
-  return { name, phone, includeCurrent: body.includeCurrent === 'on' };
+  const email = body.email === undefined || body.email === '' ? null : text(body.email, 'E-mail', 254);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new MemberInputError('Informe um e-mail válido.');
+  return { name, phone, email };
 }
 
 export function settingsInput(body: Record<string, unknown>) {

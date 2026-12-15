@@ -15,6 +15,20 @@
       "when": 1797213218869,
       "tag": "0001_wooden_white_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797291686027,
+      "tag": "0002_confirmacao_e_outbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1797292863750,
+      "tag": "0003_email_mensalista",
+      "breakpoints": true
     }
   ]
 }
