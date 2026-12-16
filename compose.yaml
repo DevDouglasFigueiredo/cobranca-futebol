@@ -50,6 +50,8 @@ services:
     command: ["npm", "run", "start:web"]
     environment:
       <<: *environment
+      EVO_WEBHOOK_INSTANCE: "${EVO_WEBHOOK_INSTANCE:-}"
+      EVO_WEBHOOK_SECRET: "${EVO_WEBHOOK_SECRET:-}"
       TLS_KEY_FILE: /run/tls/key.pem
       TLS_CERT_FILE: /run/tls/cert.pem
     ports:

@@ -10,5 +10,11 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
     throw new Error('SESSION_SECRET deve conter pelo menos 32 caracteres aleatórios.');
   }
   const transport = proofTransport(env);
-  return { databaseUrl, sessionSecret, transport };
+  const webhookSecret = env.EVO_WEBHOOK_SECRET;
+  const webhookInstance = env.EVO_WEBHOOK_INSTANCE;
+  if (Boolean(webhookSecret) !== Boolean(webhookInstance) || (webhookSecret && webhookSecret.length < 32)) {
+    throw new Error('Webhook exige instância e segredo com pelo menos 32 caracteres.');
+  }
+  const webhook = webhookSecret && webhookInstance ? { secret: webhookSecret, instance: webhookInstance } : undefined;
+  return { databaseUrl, sessionSecret, transport, webhook };
 }

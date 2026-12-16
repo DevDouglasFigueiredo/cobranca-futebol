@@ -102,7 +102,8 @@ export class MembershipService {
       const effective = player.startMonth > month ? player.startMonth : nextMonth(month);
       const names = player.names.filter(n => n.month < effective);
       names.push({ month: effective, name: input.name });
-      await tx.update(members).set({ ...input, names, responsible: body.responsible === 'on' ? 1 : player.responsible }).where(eq(members.id, id));
+      await tx.update(members).set({ ...input, names, responsible: body.responsible === 'on' ? 1 : player.responsible,
+        phoneVersion: player.phoneVersion + (input.phone !== player.phone ? 1 : 0) }).where(eq(members.id, id));
     });
   }
 

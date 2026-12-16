@@ -12,11 +12,13 @@ export function proofTransport(env: NodeJS.ProcessEnv): { send: Transport; group
   const allowed = new Set([...contacts, group]);
   return { group, send: async (number, text, action) => {
     if (!allowed.has(number)) return { result: 'permanent' };
+    const actions = action ? (Array.isArray(action) ? action : [action]) : [];
     try {
-      const response = await fetch(url.replace(/\/$/, '') + '/message/' + (action ? 'sendButtons' : 'sendText') + '/' + encodeURIComponent(instance), {
+      const response = await fetch(url.replace(/\/$/, '') + '/message/' + (actions.length ? 'sendButtons' : 'sendText') + '/' + encodeURIComponent(instance), {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
         headers: { apikey: key, 'content-type': 'application/json' },
-        body: JSON.stringify(action ? { number, title: text, buttons: [{ type: 'reply', displayText: action.label, id: action.id }] } : { number, text }),
+        body: JSON.stringify(actions.length ? { number, title: text,
+          buttons: actions.map(item => ({ type: 'reply', displayText: item.label, id: item.id })) } : { number, text }),
       });
       if ([400, 401, 403, 404].includes(response.status)) return { result: 'permanent' };
       if (!response.ok) return { result: 'uncertain' };
