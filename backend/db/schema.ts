@@ -26,6 +26,8 @@ export const members = mysqlTable('member', {
   name: varchar('name', { length: 100 }).notNull(),
   phone: varchar('phone', { length: 15 }).notNull(),
   phoneVersion: int('phone_version', { unsigned: true }).notNull().default(1),
+  chargesPaused: tinyint('charges_paused', { unsigned: true }).notNull().default(0),
+  chargesResumedAt: bigint('charges_resumed_at', { mode: 'number', unsigned: true }).notNull().default(0),
   email: varchar('email', { length: 254 }),
   startMonth: varchar('start_month', { length: 7 }).notNull(),
   endMonth: varchar('end_month', { length: 7 }),
@@ -93,6 +95,7 @@ export const outbox = mysqlTable('message_outbox', {
   reviewRequestId: varchar('review_request_id', { length: 36 }).references(() => reviewRequests.id),
   reviewRecipient: varchar('review_recipient', { length: 16 }),
   reviewNoticeVersion: int('review_notice_version', { unsigned: true }).notNull().default(1),
+  reminderDate: varchar('reminder_date', { length: 10 }).unique(),
   // A month identifies a group list. Charges and private receipts use NULL.
   month: varchar('month', { length: 7 }),
   state: varchar('state', { length: 16 }).notNull().default('pending'),

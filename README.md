@@ -5,8 +5,8 @@ e sessões usam MySQL 8.4/InnoDB com Drizzle/mysql2. Web e worker compartilham a
 mesma imagem Docker, com processos separados. Requisitos vigentes na
 [spec #1](https://github.com/DevDouglasFigueiredo/cobranca-futebol/issues/1).
 
-O painel autenticado administra o cadastro. Cobranças e conferências pertencem
-ao fluxo do WhatsApp. O Compose local simula envios.
+O painel autenticado administra o cadastro e a pausa individual de cobranças.
+Cobranças e conferências pertencem ao fluxo do WhatsApp. O Compose local simula envios.
 
 ## Desenvolvimento com Compose e HTTPS local
 
@@ -134,6 +134,10 @@ exige a lista explícita de contatos e grupo de teste já prevista no transporte
 Após o login, abra **Cadastro de mensalistas**. Informe nome e telefone com DDI
 e DDD. E-mail é opcional. Edite o cadastro para atualizar o contato. A ação
 **Remover** pede confirmação e retira o jogador da lista de cobranças.
+Em cada cadastro ativo, **Pausar cobrança** interrompe somente as cobranças
+automáticas daquele mensalista. **Retomar cobrança** libera os próximos horários,
+sem recuperar os perdidos. Avisos de pagamento e conferências continuam ativos.
+Não há pausa geral.
 
 O fluxo financeiro continua pelo WhatsApp. Veja o [ADR 0012](docs/adr/0012-painel-exclusivo-para-cadastro.md).
 Cobranças e novos avisos de pagamento abrangem somente o mês vigente; mensalidades não pagas encerram na virada, com histórico preservado. Veja o [ADR 0013](docs/adr/0013-cobranca-somente-da-competencia-vigente.md).
@@ -148,3 +152,7 @@ A agenda usa 9h por padrão e 9h, 15h e 20h para mensalidade vigente vencida.
 Para alterar horários, envie JSON ao comando local `docker compose exec -T worker npm run schedule < agenda.json`.
 Exemplo: `{"standard":["09:00"],"overdue":["09:00","15:00","20:00"]}`.
 Horários são de America/Sao_Paulo e passam a valer para os próximos disparos.
+Conferências ainda abertas após 24 horas geram um lembrete privado consolidado
+ao responsável às 9h de America/Sao_Paulo, no máximo um por dia. Se o worker
+perder esse horário, aguarda o dia seguinte; conferências de meses anteriores
+continuam no lembrete até a decisão.

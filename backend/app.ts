@@ -144,6 +144,20 @@ export async function buildApp(options: AppOptions) {
         }
       });
     }
+    panel.post<{ Body: Record<string, unknown>; Params: { id: string } }>('/mensalistas/:id/pause',
+      { preValidation: panel.csrfProtection }, async (request, reply) => {
+        try {
+          const id = Number(request.params.id);
+          if (!Number.isSafeInteger(id) || id < 1) throw new MemberInputError('Mensalista inválido.');
+          const paused = request.body?.paused;
+          if (paused !== '0' && paused !== '1') throw new MemberInputError('Pausa inválida.');
+          await service.setChargePause(id, paused === '1');
+          return reply.code(303).redirect('/mensalistas');
+        } catch (error) {
+          if (error instanceof MemberInputError) return render(reply.code(400), error.message);
+          throw error;
+        }
+      });
   });
   app.post('/logout', { preValidation: app.csrfProtection }, async (request, reply) => {
     await request.session.destroy();

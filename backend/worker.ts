@@ -5,12 +5,14 @@ import { readConfig } from './config.js';
 import { openDatabase } from './db/connection.js';
 import { MysqlSessionStore } from './auth/session-store.js';
 import { ChargeScheduler } from './charges/schedule.js';
+import { ReminderScheduler } from './payments/reminder.js';
 
 const config = readConfig();
 const { db, pool } = openDatabase(config.databaseUrl);
 const store = new MysqlSessionStore(db);
 const memberships = new MembershipService(db);
 const charges = new ChargeScheduler(db);
+const reminders = new ReminderScheduler(db);
 const delays = process.env.OUTBOX_RETRY_MINUTES?.split(',').map(value => {
   const minutes = Number(value);
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error('Intervalo de repetição inválido.');
@@ -31,6 +33,7 @@ try {
       lastMinute = minute;
     }
     await charges.tick();
+    await reminders.tick();
     await worker.drain();
   }
   await cycle();

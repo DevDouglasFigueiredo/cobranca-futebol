@@ -50,6 +50,13 @@
       "when": 1797381741680,
       "tag": "0006_nosy_bloodaxe",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1797382995641,
+      "tag": "0007_stiff_rage",
+      "breakpoints": true
     }
   ]
 }

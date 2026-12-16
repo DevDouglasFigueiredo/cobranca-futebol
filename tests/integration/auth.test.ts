@@ -273,6 +273,12 @@ test('painel de mensalistas protege alterações, valida entradas e escapa nomes
   const path = '/mensalistas/' + saved!.id;
   const list = () => inject(app, { url: '/mensalistas', headers });
   assert.match((await list()).body, /&lt;Nome&gt;/);
+  assert.equal((await post(path + '/pause', { paused: '1' })).statusCode, 403);
+  assert.equal((await post(path + '/pause', { paused: 'invalid', _csrf: token })).statusCode, 400);
+  assert.equal((await post(path + '/pause', { paused: '1', _csrf: token })).statusCode, 303);
+  assert.match((await list()).body, /Cobranças: <strong>Pausadas<\/strong>/);
+  assert.equal((await post(path + '/pause', { paused: '0', _csrf: token })).statusCode, 303);
+  assert.match((await list()).body, /Cobranças: <strong>Ativas<\/strong>/);
   assert.equal((await post(path + '/edit', { ...player, email: '', phone: '5511999990000', _csrf: token })).statusCode, 303);
   assert.match((await list()).body, /5511999990000/);
   assert.equal((await post(path + '/deactivate', { _csrf: token })).statusCode, 303);
