@@ -156,3 +156,11 @@ Conferências ainda abertas após 24 horas geram um lembrete privado consolidado
 ao responsável às 9h de America/Sao_Paulo, no máximo um por dia. Se o worker
 perder esse horário, aguarda o dia seguinte; conferências de meses anteriores
 continuam no lembrete até a decisão.
+
+Para pedir nova lista da posição atual de uma competência com mensalidades, use
+`docker compose exec -T worker npm run list:resend -- AAAA-MM`, por exemplo
+`docker compose exec -T worker npm run list:resend -- 2027-01`. O comando
+enfileira a publicação e informa o número da tarefa; entrega no WhatsApp ocorre
+depois, pelo worker. Pode ser usado para competência histórica. Cada execução
+válida pede uma nova lista. Tarefas antigas e resultados incertos permanecem no
+histórico, sem repetição automática de versões superadas.
