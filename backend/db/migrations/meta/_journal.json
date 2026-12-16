@@ -43,6 +43,13 @@
       "when": 1797380481031,
       "tag": "0005_long_polaris",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1797381741680,
+      "tag": "0006_nosy_bloodaxe",
+      "breakpoints": true
     }
   ]
 }

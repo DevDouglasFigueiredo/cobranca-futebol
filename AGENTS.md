@@ -2,6 +2,7 @@
 
 - Ao escrever, revisar ou refatorar código, use a skill karpathy-guidelines.
 - Use a skill caveman nas respostas, com nível full por padrão, em conjunto com as demais skills aplicáveis. Respeite mudanças de nível e pedidos para desativá-la.
+- Para `git fetch`, `git switch`, `git add`, `git commit` e `git push`, use `exec_command` com `sandbox_permissions: "require_escalated"`. Não altere permissões do repositório com `chmod` ou equivalente. Se o escalonamento for rejeitado, informe a ação bloqueada e o motivo.
 
 ## Antes de iniciar uma tarefa
 

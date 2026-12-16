@@ -2,7 +2,7 @@ import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import type { Database } from '../db/connection.js';
 import { attempts, dues, members, operation, outbox, payments, receipts, reviewRequests } from '../db/schema.js';
 import { monthAt } from '../members/calendar.js';
-import { chargeText, listText, receiptText, reportReceivedText, reviewRequestText } from './messages.js';
+import { chargeText, listText, receiptText, reportReceivedText, reportRejectedText, reviewRequestText } from './messages.js';
 
 export type SendResult = { result: 'accepted' | 'simulated' | 'transient' | 'permanent' | 'uncertain'; messageId?: string };
 export type SendAction = { id: string; label: string };
@@ -37,15 +37,26 @@ export class OutboxWorker {
           .innerJoin(dues, eq(reviewRequests.dueId, dues.id))
           .innerJoin(members, eq(dues.memberId, members.id))
           .where(eq(reviewRequests.id, job.reviewRequestId));
-        if (!row || row.request.status !== 'pending' || row.due.status !== 'aguardando conferência') {
+        if (!row) {
           await tx.update(outbox).set({ state: 'superseded' }).where(eq(outbox.id, job.id));
           continue;
         }
-        if (job.reviewRecipient === 'player') {
+        if (job.reviewRecipient === 'rejected-player' && row.request.status === 'rejected' && row.request.resolvedAt !== null) {
+          destination = row.player.phone;
+          text = reportRejectedText(row.due.month, row.due.month !== monthAt(row.request.resolvedAt));
+        } else if (row.request.status !== 'pending' || row.due.status !== 'aguardando conferência') {
+          await tx.update(outbox).set({ state: 'superseded' }).where(eq(outbox.id, job.id));
+          continue;
+        } else if (job.reviewRecipient === 'player') {
           destination = row.player.phone;
           text = reportReceivedText(row.due.month);
         } else if (job.reviewRecipient === 'responsible') {
-          const [responsible] = await tx.select({ phone: members.phone }).from(members).where(eq(members.responsible, 1));
+          if (job.reviewNoticeVersion !== row.request.noticeVersion) {
+            await tx.update(outbox).set({ state: 'superseded' }).where(eq(outbox.id, job.id));
+            continue;
+          }
+          const [responsible] = await tx.select({ phone: members.phone, phoneVersion: members.phoneVersion })
+            .from(members).where(eq(members.responsible, 1));
           if (!responsible) {
             await tx.update(outbox).set({ availableAt: now + 60_000 }).where(eq(outbox.id, job.id));
             continue;
@@ -54,6 +65,7 @@ export class OutboxWorker {
           text = reviewRequestText(row.due);
           action = [{ id: row.request.confirmActionId, label: 'Sim, recebi' },
             { id: row.request.rejectActionId, label: 'Não localizei' }];
+          sentPhoneVersion = responsible.phoneVersion;
         } else {
           await tx.update(outbox).set({ state: 'superseded' }).where(eq(outbox.id, job.id));
           continue;

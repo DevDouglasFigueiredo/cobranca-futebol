@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import type { Database } from '../db/connection.js';
-import { dues, members, operation, pixAudit } from '../db/schema.js';
+import { dues, members, operation, outbox, pixAudit, reviewRequests } from '../db/schema.js';
 import { dueDate, monthAt, nextMonth, validMonth } from './calendar.js';
 import { memberInput, MemberInputError, settingsInput } from './input.js';
 
@@ -104,6 +105,18 @@ export class MembershipService {
       names.push({ month: effective, name: input.name });
       await tx.update(members).set({ ...input, names, responsible: body.responsible === 'on' ? 1 : player.responsible,
         phoneVersion: player.phoneVersion + (input.phone !== player.phone ? 1 : 0) }).where(eq(members.id, id));
+      if (player.responsible === 1 && input.phone !== player.phone) {
+        const pending = await tx.select().from(reviewRequests).where(eq(reviewRequests.status, 'pending'));
+        for (const request of pending) {
+          const version = request.noticeVersion + 1;
+          await tx.update(reviewRequests).set({ noticeVersion: version,
+            confirmActionId: randomUUID(), rejectActionId: randomUUID() }).where(eq(reviewRequests.id, request.id));
+          await tx.update(outbox).set({ state: 'superseded' }).where(and(eq(outbox.reviewRequestId, request.id),
+            eq(outbox.reviewRecipient, 'responsible'), eq(outbox.state, 'pending')));
+          await tx.insert(outbox).values({ reviewRequestId: request.id, reviewRecipient: 'responsible',
+            reviewNoticeVersion: version, availableAt: this.now() });
+        }
+      }
     });
   }
 

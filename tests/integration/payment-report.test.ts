@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { buildWebhookApp } from '../../backend/payments/webhook-app.js';
 import { openDatabase } from '../../backend/db/connection.js';
 import { migrateDatabase } from '../../backend/db/migrations.js';
-import { dues, inboundEvents, members, outbox, reviewRequests } from '../../backend/db/schema.js';
+import { dues, inboundEvents, members, outbox, payments, receipts, reviewRequests } from '../../backend/db/schema.js';
 import { MembershipService } from '../../backend/members/service.js';
 import { ChargeScheduler } from '../../backend/charges/schedule.js';
 import { OutboxWorker, type SendAction } from '../../backend/payments/outbox.js';
@@ -54,6 +54,13 @@ function event(actionId: string, messageId = 'clique-1', phone = '5511999990001'
 }
 async function post(payload: object, token = secret) {
   return app.inject({ method: 'POST', url: '/webhooks/evolution', headers: { 'x-webhook-secret': token }, payload });
+}
+async function openReview() {
+  const { due, charge } = await chargeForPlayer();
+  await worker.drain();
+  assert.equal((await post(event(charge.actionId!))).statusCode, 200);
+  const [request] = await db.select().from(reviewRequests).where(eq(reviewRequests.dueId, due.id));
+  return { due, request: request! };
 }
 
 test('clique cria uma conferência, pausa cobrança e envia dois avisos uma vez', async () => {
@@ -119,4 +126,109 @@ test('falha ao enfileirar avisos desfaz evento, solicitação e pausa da cobran�
   assert.equal((await db.select().from(reviewRequests)).length, 0);
   assert.equal((await db.select().from(inboundEvents)).length, 0);
   assert.equal((await db.select().from(dues).where(eq(dues.id, due.id)))[0]!.status, 'pendente');
+});
+
+test('responsável confirma uma vez, com pagamento auditado, aviso e lista na mesma competência', async () => {
+  const { due, request } = await openReview();
+  const thirdParty = await post(event(request.confirmActionId, 'terceiro', '5511999990003'));
+  assert.equal(thirdParty.statusCode, 200);
+  assert.equal((await db.select().from(payments)).length, 0);
+  const replies = await Promise.all([
+    post(event(request.confirmActionId, 'decisao-1', '5511999990002')),
+    post(event(request.confirmActionId, 'decisao-2', '5511999990002')),
+  ]);
+  assert.deepEqual(replies.map(reply => reply.statusCode), [200, 200]);
+  assert.equal((await post(event(request.rejectActionId, 'botao-antigo', '5511999990002'))).statusCode, 200);
+  const saved = (await db.select().from(reviewRequests))[0]!;
+  assert.equal(saved.status, 'confirmed');
+  assert.equal(saved.activeDueId, null);
+  assert.equal(saved.resolvedAt, time);
+  assert.equal(saved.resolvedByMemberId, (await db.select().from(members).where(eq(members.responsible, 1)))[0]!.id);
+  assert.equal((await db.select().from(receipts))[0]!.actor, `responsible-member:${saved.resolvedByMemberId}`);
+  assert.deepEqual((await db.select().from(payments)).map(row => [row.dueId, row.month, row.amountCents]),
+    [[due.id, due.month, due.amountCents]]);
+  assert.equal((await db.select().from(dues).where(eq(dues.id, due.id)))[0]!.status, 'pago');
+  await worker.drain();
+  assert.ok(sent.some(message => message.destination === '5511999990001' && message.text.includes('Pagamento confirmado')));
+  assert.ok(sent.some(message => message.destination === 'grupo-simulado' && message.text.includes('Jogador · Pago')));
+  assert.equal((await db.select().from(outbox).where(eq(outbox.month, due.month))).length, 1);
+});
+
+test('rejeição atual retoma somente no próximo horário e botão da solicitação anterior não resolve a nova', async () => {
+  const { due, request } = await openReview();
+  time = Date.parse('2027-01-12T12:00:00Z');
+  await scheduler.tick(); // Cobrança do horário atual ficou na fila antes da decisão.
+  assert.equal((await post(event(request.rejectActionId, 'rejeicao', '5511999990002'))).statusCode, 200);
+  await worker.drain();
+  assert.equal((await db.select().from(dues).where(eq(dues.id, due.id)))[0]!.status, 'pendente');
+  assert.equal(sent.filter(message => message.destination === '5511999990001' && message.text.includes('Pix:')).length, 1);
+  assert.ok(sent.some(message => message.destination === '5511999990001' && message.text.includes('não localizado')));
+  assert.equal(sent.filter(message => message.destination === 'grupo-simulado').length, 0);
+  time = Date.parse('2027-01-13T12:00:00Z');
+  await scheduler.tick();
+  await worker.drain();
+  assert.equal(sent.filter(message => message.destination === '5511999990001' && message.text.includes('Pix:')).length, 2);
+  const latestCharge = (await db.select().from(outbox).where(eq(outbox.dueId, due.id))).at(-1)!;
+  assert.equal((await post(event(latestCharge.actionId!, 'novo-aviso'))).statusCode, 200);
+  assert.equal((await db.select().from(reviewRequests)).length, 2);
+  assert.equal((await post(event(request.confirmActionId, 'acao-substituida', '5511999990002'))).statusCode, 200);
+  assert.equal((await db.select().from(payments)).length, 0);
+});
+
+test('conferência de janeiro termina em fevereiro: confirmação publica janeiro; rejeição não publica', async () => {
+  const { due, request } = await openReview();
+  time = Date.parse('2027-02-01T03:00:00Z');
+  await membership.recover();
+  assert.equal((await post(event(request.confirmActionId, 'historica', '5511999990002'))).statusCode, 200);
+  await worker.drain();
+  assert.equal((await db.select().from(payments))[0]!.month, '2027-01');
+  assert.ok(sent.some(message => message.destination === 'grupo-simulado' && message.text.includes('2027-01')));
+  assert.equal((await db.select().from(dues).where(eq(dues.id, due.id)))[0]!.status, 'pago');
+
+  await resetMemberships(db);
+  sent.length = 0;
+  time = Date.parse('2027-01-11T12:00:00Z');
+  await membership.configure(settings, 'operador-local');
+  await membership.add({ name: 'Responsável', phone: '5511999990002', responsible: 'on', includeCurrent: 'on' });
+  await membership.add({ name: 'Jogador', phone: '5511999990001', includeCurrent: 'on' });
+  await scheduler.tick();
+  const second = await openReview();
+  time = Date.parse('2027-02-01T03:00:00Z');
+  await membership.recover();
+  assert.equal((await post(event(second.request.rejectActionId, 'historica-rejeitada', '5511999990002'))).statusCode, 200);
+  await worker.drain();
+  assert.equal((await db.select().from(dues).where(eq(dues.id, second.due.id)))[0]!.status, 'encerrada sem pagamento');
+  assert.ok(sent.some(message => message.destination === '5511999990001' && message.text.includes('não haverá nova cobrança')));
+  assert.equal(sent.filter(message => message.destination === 'grupo-simulado').length, 0);
+  assert.equal((await db.select().from(outbox).where(eq(outbox.month, '2027-01'))).length, 0);
+});
+
+test('troca do telefone do responsável reenvia botões e invalida os antigos', async () => {
+  const { request } = await openReview();
+  await worker.drain();
+  const [responsible] = await db.select().from(members).where(eq(members.responsible, 1));
+  await membership.edit(responsible!.id, { name: 'Responsável', phone: '5511999990004', responsible: 'on' });
+  assert.equal((await post(event(request.confirmActionId, 'telefone-antigo', '5511999990002'))).statusCode, 200);
+  assert.equal((await post(event(request.confirmActionId, 'botao-antigo-no-novo-telefone', '5511999990004'))).statusCode, 200);
+  assert.equal((await db.select().from(payments)).length, 0);
+  await worker.drain();
+  const updated = (await db.select().from(reviewRequests))[0]!;
+  assert.equal(updated.noticeVersion, 2);
+  assert.ok(sent.some(message => message.destination === '5511999990004' && Array.isArray(message.actions)));
+  assert.equal((await post(event(updated.confirmActionId, 'novo-botao', '5511999990004'))).statusCode, 200);
+  assert.equal((await db.select().from(payments)).length, 1);
+});
+
+test('falha de publicação reverte confirmação e mantém solicitação aberta', async () => {
+  const { due, request } = await openReview();
+  await pool.query("ALTER TABLE message_outbox ADD CONSTRAINT test_decision_failure CHECK (month IS NULL)");
+  try {
+    assert.equal((await post(event(request.confirmActionId, 'falha', '5511999990002'))).statusCode, 500);
+  } finally {
+    await pool.query('ALTER TABLE message_outbox DROP CHECK test_decision_failure');
+  }
+  assert.equal((await db.select().from(payments)).length, 0);
+  assert.equal((await db.select().from(receipts)).length, 0);
+  assert.equal((await db.select().from(reviewRequests))[0]!.status, 'pending');
+  assert.equal((await db.select().from(dues).where(eq(dues.id, due.id)))[0]!.status, 'aguardando conferência');
 });
