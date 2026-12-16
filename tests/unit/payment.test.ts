@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listText, receiptText } from '../../backend/payments/messages.js';
+import { listText, receiptText, reportReceivedText, reviewRequestText } from '../../backend/payments/messages.js';
 import { proofTransport } from '../../backend/payments/transport.js';
+import { parsePaymentClick } from '../../backend/payments/webhook.js';
 
 test('lista histórica: aguardando permanece em aberto e cancelado fica fora do denominador', () => {
   const rows = Array.from({ length: 17 }, (_, i) => ({ month: '2027-01', amountCents: 10000, name: 'Jogador ' + i,
@@ -34,5 +35,26 @@ test('transporte de cobrança envia botão reply com identificador da ação', a
     assert.equal(request?.url, 'http://127.0.0.1/message/sendButtons/teste');
     assert.deepEqual(request?.body, { number: '5511999990001', title: 'Cobrança fictícia',
       buttons: [{ type: 'reply', displayText: 'Já paguei', id: 'acao-1' }] });
+    await proof.send('5511999990001', 'Conferir', [{ id: 'sim', label: 'Sim, recebi' }, { id: 'nao', label: 'Não localizei' }]);
+    assert.deepEqual(request?.body, { number: '5511999990001', title: 'Conferir', buttons: [
+      { type: 'reply', displayText: 'Sim, recebi', id: 'sim' },
+      { type: 'reply', displayText: 'Não localizei', id: 'nao' },
+    ] });
   } finally { globalThis.fetch = original; }
+});
+
+test('webhook aceita somente clique privado recebido com telefone identificável', () => {
+  const action = '01234567-89ab-cdef-0123-456789abcdef';
+  const event = { event: 'messages.upsert', instance: 'teste', data: {
+    key: { id: 'mensagem-1', fromMe: false, remoteJid: '123@lid', remoteJidAlt: '5511999990001@s.whatsapp.net' },
+    message: { templateButtonReplyMessage: { selectedId: action } },
+  } };
+  assert.deepEqual(parsePaymentClick(event), { instance: 'teste', messageId: 'mensagem-1', actionId: action, phone: '5511999990001' });
+  assert.equal(parsePaymentClick({ ...event, data: { ...event.data, key: { ...event.data.key, fromMe: true } } }), null);
+  assert.equal(parsePaymentClick({ ...event, data: { ...event.data, key: { ...event.data.key, remoteJid: '123@g.us' } } }), null);
+  assert.equal(parsePaymentClick({ ...event, data: { ...event.data, key: { ...event.data.key, remoteJidAlt: undefined } } }), null);
+  assert.equal(parsePaymentClick({ ...event, data: { ...event.data, key: { ...event.data.key, remoteJidAlt: '5511999990002@s.whatsapp.net', remoteJid: '5511999990001@s.whatsapp.net' } } }), null);
+  assert.equal(parsePaymentClick({ ...event, data: { ...event.data, message: { conversation: 'Já paguei' } } }), null);
+  assert.match(reportReceivedText('2027-01'), /2027-01.*recebido/);
+  assert.match(reviewRequestText({ name: 'Jogador', month: '2027-01', amountCents: 10000 }), /Jogador[\s\S]*2027-01[\s\S]*100,00/);
 });

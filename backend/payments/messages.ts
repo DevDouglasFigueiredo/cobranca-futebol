@@ -10,6 +10,12 @@ export function chargeText(month: string, due: { name: string; amountCents: numb
   return ['Olá, ' + due.name + '!', 'Mensalidade · ' + month, 'Valor: ' + money(due.amountCents),
     'Vencimento: ' + due.dueDate, 'Pix: ' + settings.pixKey, 'Recebedor: ' + settings.receiver].join('\n');
 }
+export function reportReceivedText(month: string) {
+  return `Aviso de pagamento da mensalidade ${month} recebido. Aguarde a conferência do responsável.`;
+}
+export function reviewRequestText(due: { name: string; month: string; amountCents: number }) {
+  return `Conferir pagamento informado\nJogador: ${due.name}\nCompetência: ${due.month}\nValor: ${money(due.amountCents)}`;
+}
 export function listText(month: string, rows: (Line & { name: string; status: string })[]) {
   const valid = rows.filter(r => r.status !== 'cancelado');
   const paid = valid.filter(r => r.status === 'pago');

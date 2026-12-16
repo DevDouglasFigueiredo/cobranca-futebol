@@ -25,6 +25,7 @@ export const members = mysqlTable('member', {
   id: int('id', { unsigned: true }).autoincrement().primaryKey(),
   name: varchar('name', { length: 100 }).notNull(),
   phone: varchar('phone', { length: 15 }).notNull(),
+  phoneVersion: int('phone_version', { unsigned: true }).notNull().default(1),
   email: varchar('email', { length: 254 }),
   startMonth: varchar('start_month', { length: 7 }).notNull(),
   endMonth: varchar('end_month', { length: 7 }),
@@ -63,19 +64,39 @@ export const payments = mysqlTable('payment', {
   month: varchar('month', { length: 7 }).notNull(),
   amountCents: int('amount_cents', { unsigned: true }).notNull(),
 });
+export const reviewRequests = mysqlTable('review_request', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  dueId: int('due_id', { unsigned: true }).notNull().references(() => dues.id),
+  activeDueId: int('active_due_id', { unsigned: true }).unique(),
+  openedAt: bigint('opened_at', { mode: 'number', unsigned: true }).notNull(),
+  status: varchar('status', { length: 16 }).notNull().default('pending'),
+  confirmActionId: varchar('confirm_action_id', { length: 36 }).notNull().unique(),
+  rejectActionId: varchar('reject_action_id', { length: 36 }).notNull().unique(),
+});
+export const inboundEvents = mysqlTable('inbound_event', {
+  id: int('id', { unsigned: true }).autoincrement().primaryKey(),
+  instance: varchar('instance', { length: 100 }).notNull(),
+  messageId: varchar('message_id', { length: 255 }).notNull(),
+  actionId: varchar('action_id', { length: 36 }).notNull(),
+  receivedAt: bigint('received_at', { mode: 'number', unsigned: true }).notNull(),
+}, t => [uniqueIndex('one_inbound_event').on(t.instance, t.messageId)]);
 export const outbox = mysqlTable('message_outbox', {
   id: int('id', { unsigned: true }).autoincrement().primaryKey(),
   receiptId: varchar('receipt_id', { length: 36 }).references(() => receipts.id),
   dueId: int('due_id', { unsigned: true }).references(() => dues.id),
   slotAt: bigint('slot_at', { mode: 'number', unsigned: true }),
   actionId: varchar('action_id', { length: 36 }).unique(),
+  sentPhoneVersion: int('sent_phone_version', { unsigned: true }),
+  reviewRequestId: varchar('review_request_id', { length: 36 }).references(() => reviewRequests.id),
+  reviewRecipient: varchar('review_recipient', { length: 16 }),
   // A month identifies a group list. Charges and private receipts use NULL.
   month: varchar('month', { length: 7 }),
   state: varchar('state', { length: 16 }).notNull().default('pending'),
   attempts: int('attempts', { unsigned: true }).notNull().default(0),
   availableAt: bigint('available_at', { mode: 'number', unsigned: true }).notNull(),
 }, t => [index('outbox_ready').on(t.state, t.availableAt), index('outbox_month').on(t.month, t.id),
-  uniqueIndex('one_charge_per_due_slot').on(t.dueId, t.slotAt)]);
+  uniqueIndex('one_charge_per_due_slot').on(t.dueId, t.slotAt),
+  uniqueIndex('one_review_message_per_recipient').on(t.reviewRequestId, t.reviewRecipient)]);
 export const attempts = mysqlTable('send_attempt', {
   id: int('id', { unsigned: true }).autoincrement().primaryKey(),
   jobId: int('job_id', { unsigned: true }).notNull().references(() => outbox.id),

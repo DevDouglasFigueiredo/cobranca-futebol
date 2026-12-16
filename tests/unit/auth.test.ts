@@ -36,6 +36,10 @@ test('configuração falha sem banco/segredo ou com disparos reais habilitados',
   assert.throws(() => readConfig({ ...env, DATABASE_URL: 'postgres://example' }));
   assert.throws(() => readConfig({ ...env, REAL_SENDS_ENABLED: 'true' }));
   assert.throws(() => readConfig({ ...env, REAL_SENDS_ENABLED: undefined }));
+  assert.throws(() => readConfig({ ...env, EVO_WEBHOOK_SECRET: 'curto', EVO_WEBHOOK_INSTANCE: 'teste' }));
+  assert.throws(() => readConfig({ ...env, EVO_WEBHOOK_SECRET: 'x'.repeat(32) }));
+  assert.deepEqual(readConfig({ ...env, EVO_WEBHOOK_SECRET: 'x'.repeat(32), EVO_WEBHOOK_INSTANCE: 'teste' }).webhook,
+    { secret: 'x'.repeat(32), instance: 'teste' });
 });
 test('CLI rejeita credenciais nos argumentos sem repeti-las na saída', () => {
   const sensitive = 'nao-imprimir-credencial-ficticia';

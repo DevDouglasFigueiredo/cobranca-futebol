@@ -117,6 +117,17 @@ e a cada minuto. A imagem final não inclui ferramentas de desenvolvimento. Um
 override restrito de esbuild corrige a dependência transitiva antiga do Drizzle
 Kit; validar geração de migrações ao atualizar essa ferramenta.
 
+Para receber o botão “Já paguei” na prova, configure `EVO_WEBHOOK_INSTANCE` e
+`EVO_WEBHOOK_SECRET` (segredo aleatório de pelo menos 32 caracteres). Na Evolution
+da mesma instância, configure `MESSAGES_UPSERT` para
+`http://web:3444/webhooks/evolution`, com cabeçalho `x-webhook-secret` contendo
+esse segredo. A Evolution precisa alcançar `web` pela rede privada do Compose.
+A porta 3444 não é publicada no host nem pelo túnel do painel. Sem essas duas
+variáveis, o receptor não inicia. O clique só é aceito do telefone atual para
+a mensalidade vigente; conferências abertas seguem até decisão do responsável.
+Mantenha `REAL_SENDS_ENABLED=false` no desenvolvimento. A prova com envios reais
+exige a lista explícita de contatos e grupo de teste já prevista no transporte.
+
 
 ## Cadastro de mensalistas
 

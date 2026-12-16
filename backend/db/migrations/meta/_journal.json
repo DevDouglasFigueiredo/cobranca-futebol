@@ -36,6 +36,13 @@
       "when": 1797371699780,
       "tag": "0004_cool_mad_thinker",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797380481031,
+      "tag": "0005_long_polaris",
+      "breakpoints": true
     }
   ]
 }

@@ -74,7 +74,7 @@ test('reserva revalida arquivamento, contato, estado e expiração de dez minuto
   await membership.edit(all[1]!.id, { name: 'B', phone: '5511999990003' });
   const sent: { dest: string; action?: string; text: string }[] = [];
   const worker = new OutboxWorker(db, async (dest, text, action) => {
-    sent.push({ dest, text, action: action?.id }); return { result: 'simulated' };
+    sent.push({ dest, text, action: Array.isArray(action) ? action[0]?.id : action?.id }); return { result: 'simulated' };
   }, 'grupo-simulado', now);
   time += 9 * 60_000;
   await worker.drain();
