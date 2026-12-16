@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listText, receiptText, reportReceivedText, reviewRequestText } from '../../backend/payments/messages.js';
+import { listText, receiptText, reportReceivedText, reportRejectedText, reviewRequestText } from '../../backend/payments/messages.js';
 import { proofTransport } from '../../backend/payments/transport.js';
 import { parsePaymentClick } from '../../backend/payments/webhook.js';
 
@@ -57,4 +57,9 @@ test('webhook aceita somente clique privado recebido com telefone identificável
   assert.equal(parsePaymentClick({ ...event, data: { ...event.data, message: { conversation: 'Já paguei' } } }), null);
   assert.match(reportReceivedText('2027-01'), /2027-01.*recebido/);
   assert.match(reviewRequestText({ name: 'Jogador', month: '2027-01', amountCents: 10000 }), /Jogador[\s\S]*2027-01[\s\S]*100,00/);
+});
+
+test('rejeição informa o resultado e distingue mensalidade histórica', () => {
+  assert.match(reportRejectedText('2027-01', false), /não localizado[\s\S]*voltou a pendente/);
+  assert.match(reportRejectedText('2027-01', true), /encerrada sem pagamento[\s\S]*não haverá nova cobrança/);
 });

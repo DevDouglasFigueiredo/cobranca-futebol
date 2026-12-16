@@ -13,6 +13,10 @@ export function chargeText(month: string, due: { name: string; amountCents: numb
 export function reportReceivedText(month: string) {
   return `Aviso de pagamento da mensalidade ${month} recebido. Aguarde a conferência do responsável.`;
 }
+export function reportRejectedText(month: string, historical: boolean) {
+  return `Recebimento da mensalidade ${month} não localizado. Confira os dados ou fale com o responsável.\n` +
+    (historical ? 'Mensalidade encerrada sem pagamento; não haverá nova cobrança.' : 'Mensalidade voltou a pendente.');
+}
 export function reviewRequestText(due: { name: string; month: string; amountCents: number }) {
   return `Conferir pagamento informado\nJogador: ${due.name}\nCompetência: ${due.month}\nValor: ${money(due.amountCents)}`;
 }

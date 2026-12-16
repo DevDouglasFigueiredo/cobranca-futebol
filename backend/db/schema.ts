@@ -70,6 +70,9 @@ export const reviewRequests = mysqlTable('review_request', {
   activeDueId: int('active_due_id', { unsigned: true }).unique(),
   openedAt: bigint('opened_at', { mode: 'number', unsigned: true }).notNull(),
   status: varchar('status', { length: 16 }).notNull().default('pending'),
+  resolvedAt: bigint('resolved_at', { mode: 'number', unsigned: true }),
+  resolvedByMemberId: int('resolved_by_member_id', { unsigned: true }).references(() => members.id),
+  noticeVersion: int('notice_version', { unsigned: true }).notNull().default(1),
   confirmActionId: varchar('confirm_action_id', { length: 36 }).notNull().unique(),
   rejectActionId: varchar('reject_action_id', { length: 36 }).notNull().unique(),
 });
@@ -89,6 +92,7 @@ export const outbox = mysqlTable('message_outbox', {
   sentPhoneVersion: int('sent_phone_version', { unsigned: true }),
   reviewRequestId: varchar('review_request_id', { length: 36 }).references(() => reviewRequests.id),
   reviewRecipient: varchar('review_recipient', { length: 16 }),
+  reviewNoticeVersion: int('review_notice_version', { unsigned: true }).notNull().default(1),
   // A month identifies a group list. Charges and private receipts use NULL.
   month: varchar('month', { length: 7 }),
   state: varchar('state', { length: 16 }).notNull().default('pending'),
@@ -96,7 +100,7 @@ export const outbox = mysqlTable('message_outbox', {
   availableAt: bigint('available_at', { mode: 'number', unsigned: true }).notNull(),
 }, t => [index('outbox_ready').on(t.state, t.availableAt), index('outbox_month').on(t.month, t.id),
   uniqueIndex('one_charge_per_due_slot').on(t.dueId, t.slotAt),
-  uniqueIndex('one_review_message_per_recipient').on(t.reviewRequestId, t.reviewRecipient)]);
+  uniqueIndex('one_review_message_per_version').on(t.reviewRequestId, t.reviewRecipient, t.reviewNoticeVersion)]);
 export const attempts = mysqlTable('send_attempt', {
   id: int('id', { unsigned: true }).autoincrement().primaryKey(),
   jobId: int('job_id', { unsigned: true }).notNull().references(() => outbox.id),
