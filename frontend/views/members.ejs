@@ -16,6 +16,11 @@
 <% for (const player of members) { %>
 <article><h3><%= player.name %></h3>
 <p><%= player.phone %><%= player.email ? ' · ' + player.email : '' %></p>
+<p>Cobranças: <strong><%= player.chargesPaused ? 'Pausadas' : 'Ativas' %></strong></p>
+<form action="/mensalistas/<%= player.id %>/pause" method="post">
+<input type="hidden" name="_csrf" value="<%= csrf %>">
+<input type="hidden" name="paused" value="<%= player.chargesPaused ? '0' : '1' %>">
+<button><%= player.chargesPaused ? 'Retomar cobrança de ' : 'Pausar cobrança de ' %><%= player.name %></button></form>
 <details><summary>Editar <%= player.name %></summary>
 <form action="/mensalistas/<%= player.id %>/edit" method="post">
 <input type="hidden" name="_csrf" value="<%= csrf %>">

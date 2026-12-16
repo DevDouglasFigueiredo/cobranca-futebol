@@ -2,7 +2,9 @@ import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import type { Database } from '../db/connection.js';
 import { attempts, dues, members, operation, outbox, payments, receipts, reviewRequests } from '../db/schema.js';
 import { monthAt } from '../members/calendar.js';
-import { chargeText, listText, receiptText, reportReceivedText, reportRejectedText, reviewRequestText } from './messages.js';
+import { chargeAllowed } from '../charges/schedule.js';
+import { chargeText, listText, receiptText, reportReceivedText, reportRejectedText, reviewRequestText, reminderText } from './messages.js';
+import { reminderCandidates } from './reminder.js';
 
 export type SendResult = { result: 'accepted' | 'simulated' | 'transient' | 'permanent' | 'uncertain'; messageId?: string };
 export type SendAction = { id: string; label: string };
@@ -32,7 +34,17 @@ export class OutboxWorker {
       let text: string;
       let action: SendAction | SendAction[] | undefined;
       let sentPhoneVersion: number | undefined;
-      if (job.reviewRequestId) {
+      if (job.reminderDate) {
+        const rows = job.slotAt && now <= job.slotAt + 10 * 60_000
+          ? await reminderCandidates(tx, job.slotAt) : [];
+        const [responsible] = await tx.select({ phone: members.phone }).from(members).where(eq(members.responsible, 1));
+        if (!rows.length || !responsible) {
+          await tx.update(outbox).set({ state: 'superseded' }).where(eq(outbox.id, job.id));
+          continue;
+        }
+        destination = responsible.phone;
+        text = reminderText(rows);
+      } else if (job.reviewRequestId) {
         const [row] = await tx.select({ request: reviewRequests, due: dues, player: members }).from(reviewRequests)
           .innerJoin(dues, eq(reviewRequests.dueId, dues.id))
           .innerJoin(members, eq(dues.memberId, members.id))
@@ -75,7 +87,8 @@ export class OutboxWorker {
           .innerJoin(members, eq(dues.memberId, members.id)).where(eq(dues.id, job.dueId));
         if (!row || !job.slotAt || !job.actionId || !operationState?.settings ||
           now > job.slotAt + 10 * 60_000 || row.due.month !== monthAt(now) ||
-          row.due.status !== 'pendente' || row.member.endMonth) {
+          row.due.status !== 'pendente' || row.member.endMonth ||
+          !chargeAllowed(row.member.chargesPaused, row.member.chargesResumedAt, job.slotAt)) {
           await tx.update(outbox).set({ state: 'superseded' }).where(eq(outbox.id, job.id));
           continue;
         }

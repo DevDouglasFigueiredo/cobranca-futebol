@@ -64,6 +64,32 @@ test('entrada no mês recebe próximo horário sem recuperar horário perdido', 
   assert.equal((await db.select().from(outbox)).length, 1);
 });
 
+test('pausa e retomada descartam cobrança já agendada e não recuperam horário perdido', async () => {
+  await player('A', '5511999990001');
+  const [member] = await db.select().from(members);
+  const sent: string[] = [];
+  const worker = new OutboxWorker(db, async destination => { sent.push(destination); return { result: 'simulated' }; },
+    'grupo-simulado', now);
+  time = Date.parse('2027-01-11T12:00:00Z');
+  await scheduler.tick();
+  time += 60_000;
+  await membership.setChargePause(member!.id, true);
+  await worker.drain();
+  assert.deepEqual(sent, []);
+  await membership.setChargePause(member!.id, false);
+  await scheduler.tick();
+  assert.equal((await db.select().from(outbox)).length, 1);
+  time = Date.parse('2027-01-11T18:00:00Z');
+  await scheduler.tick();
+  await worker.drain();
+  assert.deepEqual(sent, ['5511999990001']);
+  await membership.setChargePause(member!.id, true);
+  time = Date.parse('2027-01-11T23:00:00Z');
+  await scheduler.tick();
+  await worker.drain();
+  assert.deepEqual(sent, ['5511999990001']);
+});
+
 test('reserva revalida arquivamento, contato, estado e expiração de dez minutos', async () => {
   await player('A', '5511999990001');
   await player('B', '5511999990002');

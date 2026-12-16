@@ -8,6 +8,7 @@ import { dues, inboundEvents, members, outbox, payments, receipts, reviewRequest
 import { MembershipService } from '../../backend/members/service.js';
 import { ChargeScheduler } from '../../backend/charges/schedule.js';
 import { OutboxWorker, type SendAction } from '../../backend/payments/outbox.js';
+import { ReminderScheduler } from '../../backend/payments/reminder.js';
 import { resetMemberships } from './reset-memberships.js';
 
 const url = process.env.TEST_DATABASE_URL ?? 'mysql://cobranca_test:test-only@127.0.0.1:33079/cobranca_test';
@@ -17,6 +18,7 @@ let time: number;
 const now = () => time;
 const membership = new MembershipService(db, now);
 const scheduler = new ChargeScheduler(db, now);
+const reminders = new ReminderScheduler(db, now);
 const secret = 'segredo-ficticio-do-webhook-com-mais-de-32-caracteres';
 let app: ReturnType<typeof buildWebhookApp>;
 const sent: { destination: string; text: string; actions?: SendAction | SendAction[] }[] = [];
@@ -219,6 +221,20 @@ test('troca do telefone do responsável reenvia botões e invalida os antigos', 
   assert.equal((await db.select().from(payments)).length, 1);
 });
 
+test('pausa individual não bloqueia aviso, decisão e publicação', async () => {
+  const { player, charge } = await chargeForPlayer();
+  await worker.drain();
+  await membership.setChargePause(player.id, true);
+  assert.equal((await post(event(charge.actionId!))).statusCode, 200);
+  await worker.drain();
+  const [request] = await db.select().from(reviewRequests);
+  assert.ok(sent.some(message => message.destination === player.phone && message.text.includes('Aviso de pagamento')));
+  assert.equal((await post(event(request!.confirmActionId, 'confirmar-pausado', '5511999990002'))).statusCode, 200);
+  await worker.drain();
+  assert.ok(sent.some(message => message.destination === player.phone && message.text.includes('Pagamento confirmado')));
+  assert.ok(sent.some(message => message.destination === 'grupo-simulado' && message.text.includes('Jogador · Pago')));
+});
+
 test('falha de publicação reverte confirmação e mantém solicitação aberta', async () => {
   const { due, request } = await openReview();
   await pool.query("ALTER TABLE message_outbox ADD CONSTRAINT test_decision_failure CHECK (month IS NULL)");
@@ -231,4 +247,61 @@ test('falha de publicação reverte confirmação e mantém solicitação aberta
   assert.equal((await db.select().from(receipts)).length, 0);
   assert.equal((await db.select().from(reviewRequests))[0]!.status, 'pending');
   assert.equal((await db.select().from(dues).where(eq(dues.id, due.id)))[0]!.status, 'aguardando conferência');
+});
+
+test('lembrete às 9h é único por dia e inclui conferência antiga ainda aberta', async () => {
+  await openReview();
+  await membership.add({ name: 'Outro jogador', phone: '5511999990003', includeCurrent: 'on' });
+  await scheduler.tick();
+  const [other] = await db.select().from(members).where(eq(members.phone, '5511999990003'));
+  const [otherDue] = await db.select().from(dues).where(eq(dues.memberId, other!.id));
+  const [otherCharge] = await db.select().from(outbox).where(eq(outbox.dueId, otherDue!.id));
+  await worker.drain();
+  assert.equal((await post(event(otherCharge!.actionId!, 'segundo-aviso', other!.phone))).statusCode, 200);
+  await worker.drain();
+  sent.length = 0;
+  await membership.setChargePause(other!.id, true);
+  time = Date.parse('2027-01-12T11:59:00Z');
+  await reminders.tick();
+  assert.equal((await db.select().from(outbox)).filter(job => job.reminderDate).length, 0);
+  time = Date.parse('2027-01-12T12:00:00Z');
+  await Promise.all([reminders.tick(), reminders.tick()]);
+  await worker.drain();
+  assert.equal(sent.filter(message => message.text.includes('Conferências aguardando')).length, 1);
+  assert.ok(sent.some(message => message.destination === '5511999990002' &&
+    message.text.includes('Jogador · 2027-01') && message.text.includes('Outro jogador · 2027-01')));
+  time = Date.parse('2027-02-01T03:00:00Z');
+  await membership.recover();
+  time = Date.parse('2027-02-01T12:00:00Z');
+  await reminders.tick();
+  await worker.drain();
+  assert.equal(sent.filter(message => message.text.includes('Conferências aguardando')).length, 2);
+  assert.equal((await db.select().from(outbox)).filter(job => job.reminderDate).length, 2);
+});
+
+test('lembrete não recupera 9h perdido nem envia solicitação já concluída', async () => {
+  const { request } = await openReview();
+  await worker.drain();
+  sent.length = 0;
+  time = Date.parse('2027-01-12T13:00:00Z');
+  await reminders.tick();
+  assert.equal((await db.select().from(outbox)).filter(job => job.reminderDate).length, 0);
+  time = Date.parse('2027-01-13T12:00:00Z');
+  await reminders.tick();
+  assert.equal((await db.select().from(outbox)).filter(job => job.reminderDate).length, 1);
+  assert.equal((await post(event(request.confirmActionId, 'decidido', '5511999990002'))).statusCode, 200);
+  await worker.drain();
+  assert.equal(sent.filter(message => message.text.includes('Conferências aguardando')).length, 0);
+  assert.equal((await db.select().from(outbox)).find(job => job.reminderDate)?.state, 'superseded');
+});
+
+test('conferência aberta depois das 9h espera completar 24 horas no horário diário seguinte', async () => {
+  time = Date.parse('2027-01-11T12:01:00Z');
+  await openReview();
+  time = Date.parse('2027-01-12T12:00:00Z');
+  await reminders.tick();
+  assert.equal((await db.select().from(outbox)).filter(job => job.reminderDate).length, 0);
+  time = Date.parse('2027-01-13T12:00:00Z');
+  await reminders.tick();
+  assert.equal((await db.select().from(outbox)).filter(job => job.reminderDate).length, 1);
 });

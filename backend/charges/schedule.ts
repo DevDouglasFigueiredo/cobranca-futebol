@@ -34,6 +34,10 @@ export function chargeDue(dueDate: string, schedule: ChargeSchedule, now: number
   return slot.at > schedule.effectiveAt && hours.includes(slot.hour);
 }
 
+export function chargeAllowed(paused: number, resumedAt: number, slotAt: number) {
+  return paused === 0 && slotAt > resumedAt;
+}
+
 export class ChargeScheduler {
   constructor(private readonly db: Database, private readonly now: () => number = Date.now) {}
 
@@ -58,8 +62,9 @@ export class ChargeScheduler {
       const rows = await tx.select({ due: dues, member: members }).from(dues)
         .innerJoin(members, eq(dues.memberId, members.id))
         .where(and(eq(dues.month, month), eq(dues.status, 'pendente'), isNull(members.endMonth)));
-      for (const { due } of rows) {
-        if (!chargeDue(due.dueDate, schedule, now)) continue;
+      for (const { due, member } of rows) {
+        if (!chargeAllowed(member.chargesPaused, member.chargesResumedAt, slot.at) ||
+          !chargeDue(due.dueDate, schedule, now)) continue;
         await tx.insert(outbox).values({ dueId: due.id, slotAt: slot.at, actionId: randomUUID(), availableAt: slot.at })
           .onDuplicateKeyUpdate({ set: { id: sql`${outbox.id}` } });
       }

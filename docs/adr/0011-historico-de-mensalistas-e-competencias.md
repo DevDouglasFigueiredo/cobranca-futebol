@@ -1,6 +1,6 @@
 # Histórico e geração das mensalidades
 
-Escopo vigente do painel e participação nos disparos: [decisão sobre cadastro](0012-painel-exclusivo-para-cadastro.md).
+Escopo vigente do painel e participação nos disparos: [decisão sobre cadastro e pausa individual](0012-painel-exclusivo-para-cadastro.md).
 Cobrança e encerramento das mensalidades após a virada: [somente competência vigente](0013-cobranca-somente-da-competencia-vigente.md).
 
 No #6, o usuário aprovou ordem de cadastro para a lista, entrada no próximo mês

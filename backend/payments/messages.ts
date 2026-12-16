@@ -20,6 +20,10 @@ export function reportRejectedText(month: string, historical: boolean) {
 export function reviewRequestText(due: { name: string; month: string; amountCents: number }) {
   return `Conferir pagamento informado\nJogador: ${due.name}\nCompetência: ${due.month}\nValor: ${money(due.amountCents)}`;
 }
+export function reminderText(rows: { name: string; month: string }[]) {
+  return ['Conferências aguardando há pelo menos 24 horas:',
+    ...rows.map(row => `${row.name} · ${row.month}`)].join('\n');
+}
 export function listText(month: string, rows: (Line & { name: string; status: string })[]) {
   const valid = rows.filter(r => r.status !== 'cancelado');
   const paid = valid.filter(r => r.status === 'pago');

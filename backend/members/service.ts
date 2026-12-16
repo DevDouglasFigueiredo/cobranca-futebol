@@ -128,9 +128,20 @@ export class MembershipService {
     });
   }
 
+  async setChargePause(id: number, paused: boolean) {
+    await this.change(async tx => {
+      const [player] = await tx.select().from(members).where(eq(members.id, id));
+      if (!player || player.endMonth) throw new MemberInputError('Mensalista não encontrado.');
+      if (Boolean(player.chargesPaused) === paused) return;
+      await tx.update(members).set({ chargesPaused: paused ? 1 : 0,
+        ...(paused ? {} : { chargesResumedAt: this.now() }) }).where(eq(members.id, id));
+    });
+  }
+
   // This is also the source of eligible contacts for scheduled WhatsApp charges.
   async activeContacts() {
-    return this.db.select({ id: members.id, name: members.name, phone: members.phone, email: members.email })
+    return this.db.select({ id: members.id, name: members.name, phone: members.phone, email: members.email,
+      chargesPaused: members.chargesPaused })
       .from(members).where(isNull(members.endMonth)).orderBy(asc(members.id));
   }
 

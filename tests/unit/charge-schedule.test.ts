@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chargeDue, defaultSchedule, localSlot, scheduleInput } from '../../backend/charges/schedule.js';
-import { chargeText, listText } from '../../backend/payments/messages.js';
+import { chargeAllowed, chargeDue, defaultSchedule, localSlot, scheduleInput } from '../../backend/charges/schedule.js';
+import { chargeText, listText, reminderText } from '../../backend/payments/messages.js';
+import { reminderCutoff } from '../../backend/payments/reminder.js';
 
 test('agenda usa minuto de São Paulo e atraso apenas após vencimento', () => {
   const at = (day: number, hour: number) => Date.parse(`2027-01-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:00:00Z`);
@@ -11,6 +12,15 @@ test('agenda usa minuto de São Paulo e atraso apenas após vencimento', () => {
   assert.equal(chargeDue('2027-01-10', defaultSchedule, at(11, 18)), true);
   assert.equal(chargeDue('2027-01-10', defaultSchedule, at(11, 23)), true);
   assert.equal(chargeDue('2027-01-10', defaultSchedule, at(11, 19)), false);
+});
+
+test('pausa invalida cobrança antiga e lembrete exige 24 horas completas', () => {
+  const slot = Date.parse('2027-01-12T12:00:00Z');
+  assert.equal(chargeAllowed(1, 0, slot), false);
+  assert.equal(chargeAllowed(0, slot + 60_000, slot), false);
+  assert.equal(chargeAllowed(0, slot - 60_000, slot), true);
+  assert.equal(reminderCutoff(slot), slot - 24 * 60 * 60_000);
+  assert.match(reminderText([{ name: 'Jogador', month: '2027-01' }]), /Jogador · 2027-01/);
 });
 
 test('configuração valida horários e só afeta slots futuros', () => {
