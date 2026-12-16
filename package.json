@@ -13,6 +13,7 @@
     "start:worker": "node dist/backend/worker.js",
     "account": "node dist/backend/auth/cli.js",
     "schedule": "node dist/backend/charges/configure.js",
+    "list:resend": "node dist/backend/payments/resend-cli.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/backend/db/migrate.js",
     "test:unit": "npm run build && node --test dist/tests/unit/*.test.js",

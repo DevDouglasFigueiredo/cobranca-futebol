@@ -7,6 +7,7 @@ import { migrateDatabase } from '../../backend/db/migrations.js';
 import { attempts, dues, members, outbox, payments, receipts } from '../../backend/db/schema.js';
 import { PaymentService, SelectionChanged } from '../../backend/payments/service.js';
 import { OutboxWorker, type Transport } from '../../backend/payments/outbox.js';
+import { ListResendService } from '../../backend/payments/resend.js';
 
 const url = process.env.TEST_DATABASE_URL ?? 'mysql://cobranca_test:test-only@127.0.0.1:33079/cobranca_test';
 if (!['127.0.0.1', 'localhost'].includes(new URL(url).hostname) || new URL(url).pathname !== '/cobranca_test') throw new Error('Banco de teste obrigatório.');
@@ -14,6 +15,7 @@ const { db, pool } = openDatabase(url);
 let time: number;
 const now = () => time;
 const service = new PaymentService(db, now);
+const resend = new ListResendService(db, now);
 const actor = 'responsavel@example.test';
 const group = 'grupo-de-teste';
 async function player(name: string, responsible = false) {
@@ -60,8 +62,9 @@ test('falha de inserção na outbox reverte recibo, itens e mudança de estado',
   assert.equal((await service.openDues(p.id)).length, 2);
   for (const table of [outbox, payments, receipts]) assert.equal((await db.select().from(table)).length, 0);
 });
-test('falha da lista 1/2 seguida de confirmação e sucesso da versão 2/2', async () => {
+test('falha da lista 1/16 seguida de confirmação e sucesso da versão 2/16', async () => {
   const a = await player('A'); const b = await player('B');
+  for (let i = 3; i <= 16; i++) await player(`Jogador ${i}`);
   const lists: string[] = [];
   const send: Transport = async (dest, text) => {
     if (dest !== group) return { result: 'accepted' };
@@ -73,9 +76,52 @@ test('falha da lista 1/2 seguida de confirmação e sucesso da versão 2/2', asy
   await worker.drain();
   await service.confirm(await service.review(b.id, b.ids[0]), actor);
   await worker.drain(); time += 60_000; await worker.drain();
-  assert.equal(lists.length, 2); assert.match(lists[0]!, /1\/2/); assert.match(lists[1]!, /2\/2/);
+  assert.equal(lists.length, 2); assert.match(lists[0]!, /1\/16/); assert.match(lists[1]!, /2\/16/);
   const jobs = await db.select().from(outbox).where(isNotNull(outbox.month));
   assert.deepEqual(jobs.map(j => j.state).sort(), ['accepted', 'superseded']);
+});
+test('reenvio manual exige competência existente e publica posição atual, inclusive histórica', async () => {
+  await assert.rejects(resend.request('2027-01'), /sem mensalidades/);
+  const a = await player('A');
+  await player('B');
+  const first = await resend.request('2027-01');
+  await service.confirm(await service.review(a.id, a.ids[0]), actor);
+  const second = await resend.request('2027-01');
+  assert.ok(second > first);
+  const sent: string[] = [];
+  const worker = new OutboxWorker(db, async (destination, text) => {
+    if (destination === group) sent.push(text);
+    return { result: 'simulated' };
+  }, group, now);
+  await worker.drain();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!, /2027-01[\s\S]*1\/2/);
+  const jobs = await db.select().from(outbox).where(eq(outbox.month, '2027-01'));
+  assert.equal(jobs.find(job => job.id === first)?.state, 'superseded');
+  assert.equal(jobs.find(job => job.id === second)?.state, 'simulated');
+  await resend.request('2027-01');
+  await worker.drain();
+  assert.equal(sent.length, 2); // Each explicit command requests a new publication.
+  assert.equal((await db.select().from(outbox).where(eq(outbox.month, '2027-02'))).length, 0);
+});
+
+test('reenvios concorrentes mantêm somente último e preservam tentativa incerta', async () => {
+  await player('A');
+  const [first, second] = await Promise.all([resend.request('2027-01'), resend.request('2027-01')]);
+  const uncertain = Math.min(first, second);
+  await db.update(outbox).set({ state: 'uncertain', attempts: 1 }).where(eq(outbox.id, uncertain));
+  await db.insert(attempts).values({ jobId: uncertain, at: time, result: 'uncertain' });
+  const latest = await resend.request('2027-01');
+  const sent: string[] = [];
+  await new OutboxWorker(db, async (destination, text) => {
+    if (destination === group) sent.push(text);
+    return { result: 'simulated' };
+  }, group, now).drain();
+  assert.equal(sent.length, 1);
+  const jobs = await db.select().from(outbox).where(eq(outbox.month, '2027-01'));
+  assert.equal(jobs.find(job => job.id === uncertain)?.state, 'uncertain');
+  assert.equal(jobs.find(job => job.id === latest)?.state, 'simulated');
+  assert.equal((await db.select().from(attempts).where(eq(attempts.jobId, uncertain))).length, 1);
 });
 test('retentativas nos minutos 0, 1, 6; timeout incerto não repete e quitação persiste', async () => {
   const p = await player('Fictício');
